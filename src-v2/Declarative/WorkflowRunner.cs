@@ -78,8 +78,13 @@ public sealed class WorkflowRunner
                     break;
 
                 case WorkflowErrorEvent error:
-                    this.logger.LogError(error.Exception, "Workflow failed");
-                    throw error.Exception;
+                    // Exception is nullable by contract. `throw error.Exception` would compile
+                    // to `throw null` and surface a bare NullReferenceException exactly where
+                    // the user needs to learn why the workflow died.
+                    this.logger.LogError(error.Exception, "Workflow failed: {Data}", error.Data);
+                    throw error.Exception
+                        ?? new InvalidOperationException(
+                            $"Workflow failed with no exception attached. Event data: {error.Data}");
             }
         }
 
@@ -93,7 +98,16 @@ public sealed class WorkflowRunner
             "Built {Path}: {Count} executors [{Ids}]",
             yamlPath, executors.Count, string.Join(", ", executors.Keys.OrderBy(x => x)));
 
-        if (expected > 0 && executors.Count != expected)
+        // A missing count must fail loudly rather than skip the check: this comparison is the
+        // only thing standing between a malformed YAML file and a silently degenerate graph.
+        if (expected <= 0)
+        {
+            throw new WorkflowSchemaException(
+                $"Workflow '{yamlPath}' declares no expectedExecutorCount in its agents sidecar. " +
+                "Without it the degeneration guard is disabled.");
+        }
+
+        if (executors.Count != expected)
         {
             throw new WorkflowSchemaException(
                 $"Workflow '{yamlPath}' degenerated: expected {expected} executors, got {executors.Count}. " +

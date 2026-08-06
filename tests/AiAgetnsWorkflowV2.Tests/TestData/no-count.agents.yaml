@@ -1,0 +1,5 @@
+agents:
+  - name: Noop
+    description: Unused placeholder — no-count.yaml only exercises SendActivity actions.
+    instructions: |
+      Not invoked by this workflow.

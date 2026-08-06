@@ -11,14 +11,12 @@ public class WorkflowRunnerTests
     static string DataPath(string name) =>
         Path.Combine(AppContext.BaseDirectory, "TestData", name);
 
-    // expectedExecutorCount documents what the matching sidecar (two-say.agents.yaml /
-    // garbage-root.agents.yaml) declares — WorkflowRunner reads ExpectedExecutorCount from
-    // that sidecar itself, via the same yamlPath -> ".agents.yaml" convention used in
-    // production, not from this parameter.
-    static WorkflowRunner CreateRunner(int expectedExecutorCount)
+    // The expected executor count is not a parameter here: WorkflowRunner reads
+    // ExpectedExecutorCount from the matching sidecar (two-say.agents.yaml /
+    // garbage-root.agents.yaml / no-count.agents.yaml) via the same yamlPath ->
+    // ".agents.yaml" convention used in production.
+    static WorkflowRunner CreateRunner()
     {
-        _ = expectedExecutorCount;
-
         var loggerFactory = NullLoggerFactory.Instance;
         var catalog = new AgentCatalog(new StubChatClientFactory(), loggerFactory);
         var functions = new EmptyHostFunctionRegistry();
@@ -32,7 +30,7 @@ public class WorkflowRunnerTests
     {
         // A garbage root key builds a single-executor graph without any exception —
         // this is the engine's silent-failure mode and the check must catch it.
-        var runner = CreateRunner(expectedExecutorCount: 4);
+        var runner = CreateRunner();
         var act = async () => await runner.RunAsync(DataPath("garbage-root.yaml"), "hi", CancellationToken.None);
 
         await act.Should().ThrowAsync<WorkflowSchemaException>()
@@ -42,8 +40,19 @@ public class WorkflowRunnerTests
     [Test]
     public async Task RunAsync_accepts_a_graph_with_the_expected_executor_count()
     {
-        var runner = CreateRunner(expectedExecutorCount: 4);
+        var runner = CreateRunner();
         var result = await runner.RunAsync(DataPath("two-say.yaml"), "hi", CancellationToken.None);
         result.Should().NotBeNull();
+    }
+
+    [Test]
+    public async Task RunAsync_throws_when_sidecar_omits_expectedExecutorCount()
+    {
+        // A sidecar without expectedExecutorCount must fail loudly — see WorkflowRunner.VerifyShape.
+        var runner = CreateRunner();
+        var act = async () => await runner.RunAsync(DataPath("no-count.yaml"), "hi", CancellationToken.None);
+
+        await act.Should().ThrowAsync<WorkflowSchemaException>()
+                 .WithMessage("*expectedExecutorCount*");
     }
 }

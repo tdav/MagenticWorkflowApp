@@ -34,17 +34,19 @@ public static class Program
         ConfigureServices(services, configuration);
         await using var provider = services.BuildServiceProvider();
 
-        var runner = provider.GetRequiredService<WorkflowRunner>();
-        var configuredPath = configuration["WorkflowSettings:DefaultConfigPath"]
-            ?? "workflows/workflow-sequential.yaml";
-        var relative = args.Length > 0 ? args[0] : configuredPath;
-        var yamlPath = Path.Combine(AppContext.BaseDirectory, relative);
-
         using var cts = new CancellationTokenSource();
         Console.CancelKeyPress += (_, e) => { e.Cancel = true; cts.Cancel(); };
 
         try
         {
+            // Resolved inside the try: a DI failure here must still reach Serilog and flush
+            // the file sink like any other startup error.
+            var runner = provider.GetRequiredService<WorkflowRunner>();
+            var configuredPath = configuration["WorkflowSettings:DefaultConfigPath"]
+                ?? "workflows/workflow-sequential.yaml";
+            var relative = args.Length > 0 ? args[0] : configuredPath;
+            var yamlPath = Path.Combine(AppContext.BaseDirectory, relative);
+
             var result = await runner.RunAsync(yamlPath, "Start", cts.Token).ConfigureAwait(false);
             Console.WriteLine();
             Console.WriteLine(result);
