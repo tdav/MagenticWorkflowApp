@@ -16,6 +16,9 @@ public sealed class FakeChatClient : IChatClient
     /// <summary>Canned assistant reply text.</summary>
     public string ResponseText { get; set; } = "ok";
 
+    /// <summary>Returned by <see cref="GetService"/> when a caller asks for <see cref="ChatClientMetadata"/>.</summary>
+    public ChatClientMetadata? Metadata { get; set; }
+
     public Task<ChatResponse> GetResponseAsync(
         IEnumerable<ChatMessage> messages,
         ChatOptions? options = null,
@@ -45,7 +48,8 @@ public sealed class FakeChatClient : IChatClient
         yield break;
     }
 
-    public object? GetService(Type serviceType, object? serviceKey = null) => null;
+    public object? GetService(Type serviceType, object? serviceKey = null) =>
+        serviceKey is null && serviceType == typeof(ChatClientMetadata) ? this.Metadata : null;
 
     public void Dispose() { }
 }

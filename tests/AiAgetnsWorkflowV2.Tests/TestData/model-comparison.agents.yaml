@@ -1,0 +1,10 @@
+expectedExecutorCount: 2
+agents:
+  - name: CloudMatch
+    description: Declares the global model with the Ollama Cloud suffix.
+    instructions: Do nothing special.
+    model: glm-5.2:cloud
+  - name: WrongModel
+    description: Declares a model unrelated to the global one.
+    instructions: Do nothing special.
+    model: llama3

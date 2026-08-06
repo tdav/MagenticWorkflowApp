@@ -69,7 +69,10 @@ public sealed class AgentCatalog
             }
 
             if (!string.IsNullOrWhiteSpace(definition.Model) &&
-                !string.Equals(definition.Model, globalModel, StringComparison.OrdinalIgnoreCase))
+                !string.Equals(
+                    NormaliseModelForComparison(definition.Model),
+                    NormaliseModelForComparison(globalModel),
+                    StringComparison.OrdinalIgnoreCase))
             {
                 logger.LogWarning(
                     "Agent {AgentName} declares model {AgentModel}, but every agent shares one Ollama " +
@@ -78,17 +81,35 @@ public sealed class AgentCatalog
                     definition.Name, definition.Model, globalModel ?? "(default)");
             }
 
-            agents[definition.Name] = chatClient.AsAIAgent(
-                instructions: definition.Instructions,
-                name: definition.Name,
-                description: definition.Description,
-                tools: null,
-                loggerFactory: this.loggerFactory,
-                services: null);
+            // ChatOptions live per ChatClientAgent, so temperature and output limits are
+            // honoured per agent even though every agent shares one IChatClient.
+            var agentOptions = new ChatClientAgentOptions
+            {
+                Name = definition.Name,
+                Description = definition.Description,
+                ChatOptions = new ChatOptions
+                {
+                    Instructions = definition.Instructions,
+                    Temperature = definition.Temperature,
+                    MaxOutputTokens = definition.MaxOutputTokens,
+                },
+            };
+
+            agents[definition.Name] = chatClient.AsAIAgent(agentOptions, this.loggerFactory, services: null);
         }
 
         logger.LogInformation("Loaded {Count} agents from {Path}", agents.Count, sidecarPath);
 
         return new AgentCatalogResult(agents, sidecar.ExpectedExecutorCount);
     }
+
+    /// <summary>
+    /// Strips the ":cloud" suffix Ollama Cloud model tags carry, mirroring
+    /// <see cref="Configuration.OllamaOptions.NormalisedModel"/>, so a sidecar's "model:" field
+    /// compares equal to the global model regardless of which side spells the suffix.
+    /// </summary>
+    private static string? NormaliseModelForComparison(string? model) =>
+        model is not null && model.EndsWith(":cloud", StringComparison.OrdinalIgnoreCase)
+            ? model[..^6]
+            : model;
 }
