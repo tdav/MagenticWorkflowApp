@@ -2,6 +2,8 @@ using System.Globalization;
 using AiAgetnsWorkflowV2.Ai;
 using AiAgetnsWorkflowV2.Configuration;
 using AiAgetnsWorkflowV2.Declarative;
+using AiAgetnsWorkflowV2.Declarative.Functions;
+using Microsoft.Extensions.AI;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
@@ -83,6 +85,15 @@ public static class Program
         services.AddSingleton<IOllamaChatClientFactory, OllamaChatClientFactory>();
         services.AddSingleton<AgentCatalog>();
         services.AddSingleton<RequestInfoHandler>();
+
+        // Host functions bridged into InvokeFunctionTool: each one is registered as an AIFunction
+        // and HostFunctionRegistry collects them (IEnumerable<AIFunction>) into a name lookup.
+        // Adding a function later (e.g. Task 7's RunMagentic) means one more AddSingleton<AIFunction> line.
+        services.AddSingleton<IAgentCatalogAccessor, AgentCatalogAccessor>();
+        services.AddSingleton<ConcurrentFunction>();
+        services.AddSingleton<AIFunction>(sp => sp.GetRequiredService<ConcurrentFunction>().AsAIFunction());
+        services.AddSingleton<IHostFunctionRegistry, HostFunctionRegistry>();
+
         services.AddSingleton<WorkflowRunner>();
     }
 }

@@ -10,6 +10,7 @@ public sealed class WorkflowRunner
     private readonly AgentCatalog catalog;
     private readonly IHostFunctionRegistry functions;
     private readonly RequestInfoHandler requestHandler;
+    private readonly IAgentCatalogAccessor catalogAccessor;
     private readonly ILoggerFactory loggerFactory;
     private readonly ILogger<WorkflowRunner> logger;
 
@@ -17,11 +18,13 @@ public sealed class WorkflowRunner
         AgentCatalog catalog,
         IHostFunctionRegistry functions,
         RequestInfoHandler requestHandler,
+        IAgentCatalogAccessor catalogAccessor,
         ILoggerFactory loggerFactory)
     {
         this.catalog = catalog;
         this.functions = functions;
         this.requestHandler = requestHandler;
+        this.catalogAccessor = catalogAccessor;
         this.loggerFactory = loggerFactory;
         this.logger = loggerFactory.CreateLogger<WorkflowRunner>();
     }
@@ -35,6 +38,11 @@ public sealed class WorkflowRunner
 
         var sidecarPath = Path.ChangeExtension(yamlPath, null) + ".agents.yaml";
         var catalogResult = await this.catalog.LoadAsync(sidecarPath, cancellationToken).ConfigureAwait(false);
+
+        // Host functions invoked via InvokeFunctionTool (e.g. RunConcurrentAgents) resolve agents
+        // by name through this ambient catalog — see IAgentCatalogAccessor. It must stay pushed for
+        // the whole run, not just the build step below.
+        using var catalogScope = this.catalogAccessor.Push(catalogResult.Agents);
 
         var options = new DeclarativeWorkflowOptions(new OllamaResponseAgentProvider(catalogResult.Agents))
         {

@@ -1,0 +1,17 @@
+kind: Workflow
+beginDialog:
+  kind: OnConversationStart
+  id: invoke_function_test
+  actions:
+    - kind: InvokeFunctionTool
+      id: call_test_function
+      functionName: TestFunction
+      requireApproval: false
+      arguments:
+        text: =System.LastMessage.Text
+      output:
+        result: Local.FnResult
+        autoSend: false
+    - kind: SendActivity
+      id: say_result
+      activity: "Result: {Local.FnResult}"
