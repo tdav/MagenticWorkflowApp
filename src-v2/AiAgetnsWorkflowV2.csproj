@@ -27,6 +27,9 @@
     <PackageReference Include="Microsoft.Extensions.Options.ConfigurationExtensions" Version="10.0.9" />
     <PackageReference Include="Microsoft.ML.Tokenizers" Version="2.0.0" />
     <PackageReference Include="Microsoft.ML.Tokenizers.Data.Cl100kBase" Version="2.0.0" />
+    <!-- Explicit pin: Cl100kBase pulls Microsoft.Bcl.Memory 9.0.4, which carries
+         GHSA-73j8-2gch-69rq (NU1903). -->
+    <PackageReference Include="Microsoft.Bcl.Memory" Version="10.0.10" />
     <PackageReference Include="ModelContextProtocol" Version="1.4.0" />
     <PackageReference Include="YamlDotNet" Version="16.3.0" />
     <PackageReference Include="Serilog.Extensions.Hosting" Version="10.0.0" />

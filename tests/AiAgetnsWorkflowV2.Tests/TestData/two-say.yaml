@@ -1,0 +1,11 @@
+kind: Workflow
+beginDialog:
+  kind: OnConversationStart
+  id: two_say
+  actions:
+    - kind: SendActivity
+      id: say_one
+      activity: First
+    - kind: SendActivity
+      id: say_two
+      activity: Second

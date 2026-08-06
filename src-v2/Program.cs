@@ -1,5 +1,7 @@
 using System.Globalization;
+using AiAgetnsWorkflowV2.Ai;
 using AiAgetnsWorkflowV2.Configuration;
+using AiAgetnsWorkflowV2.Declarative;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
@@ -32,8 +34,35 @@ public static class Program
         ConfigureServices(services, configuration);
         await using var provider = services.BuildServiceProvider();
 
-        // Wired up in Task 5.
-        return 0;
+        var runner = provider.GetRequiredService<WorkflowRunner>();
+        var configuredPath = configuration["WorkflowSettings:DefaultConfigPath"]
+            ?? "workflows/workflow-sequential.yaml";
+        var relative = args.Length > 0 ? args[0] : configuredPath;
+        var yamlPath = Path.Combine(AppContext.BaseDirectory, relative);
+
+        using var cts = new CancellationTokenSource();
+        Console.CancelKeyPress += (_, e) => { e.Cancel = true; cts.Cancel(); };
+
+        try
+        {
+            var result = await runner.RunAsync(yamlPath, "Start", cts.Token).ConfigureAwait(false);
+            Console.WriteLine();
+            Console.WriteLine(result);
+            return 0;
+        }
+        catch (OperationCanceledException)
+        {
+            return 130;
+        }
+        catch (Exception ex)
+        {
+            Log.Fatal(ex, "Workflow execution failed");
+            return 1;
+        }
+        finally
+        {
+            await Log.CloseAndFlushAsync().ConfigureAwait(false);
+        }
     }
 
     public static void ConfigureServices(IServiceCollection services, IConfiguration configuration)
@@ -45,5 +74,13 @@ public static class Program
             builder.AddSerilog(dispose: true);
         });
         services.Configure<OllamaOptions>(configuration.GetSection(OllamaOptions.SectionName));
+
+        services.AddSingleton<ContextBudgetConfiguration>(sp =>
+            sp.GetRequiredService<IConfiguration>().GetSection("ContextBudget")
+              .Get<ContextBudgetConfiguration>() ?? new ContextBudgetConfiguration());
+        services.AddSingleton<IOllamaChatClientFactory, OllamaChatClientFactory>();
+        services.AddSingleton<AgentCatalog>();
+        services.AddSingleton<RequestInfoHandler>();
+        services.AddSingleton<WorkflowRunner>();
     }
 }

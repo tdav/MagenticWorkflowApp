@@ -1,0 +1,6 @@
+expectedExecutorCount: 4
+agents:
+  - name: Noop
+    description: Unused placeholder — two-say.yaml only exercises SendActivity actions.
+    instructions: |
+      Not invoked by this workflow.
