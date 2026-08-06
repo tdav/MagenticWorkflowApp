@@ -103,4 +103,22 @@ public class OllamaResponseAgentProviderTests
 
         texts.Should().Equal("two");
     }
+
+    [Test]
+    public async Task GetMessagesAsync_throws_NotSupportedException_when_after_cursor_is_provided()
+    {
+        var sut = CreateSut("A");
+        var conv = await sut.CreateConversationAsync(CancellationToken.None);
+
+        var act = async () =>
+        {
+            await foreach (var _ in sut.GetMessagesAsync(conv, null, "some-cursor", null, false, CancellationToken.None))
+            {
+                // Iteration triggers the exception
+            }
+        };
+
+        await act.Should().ThrowAsync<NotSupportedException>()
+                 .WithMessage("*Cursor-based paging*");
+    }
 }

@@ -56,7 +56,10 @@ public sealed class OllamaResponseAgentProvider : ResponseAgentProvider
         string agentId,
         string? agentVersion,
         string? conversationId,
-        IEnumerable<ChatMessage> messages,
+        // Nullable: the base contract annotates this parameter as nullable, and the engine
+        // really does pass null when the YAML action has no `input:` block. Declaring it
+        // non-nullable here produces CS8765.
+        IEnumerable<ChatMessage>? messages,
         IDictionary<string, object?>? inputArguments,
         [EnumeratorCancellation] CancellationToken cancellationToken)
     {
@@ -120,6 +123,13 @@ public sealed class OllamaResponseAgentProvider : ResponseAgentProvider
         bool newestFirst,
         [EnumeratorCancellation] CancellationToken cancellationToken)
     {
+        if (after is not null || before is not null)
+        {
+            throw new NotSupportedException(
+                "Cursor-based paging (after/before) is not implemented: the declarative engine " +
+                "does not use it in the supported scenarios.");
+        }
+
         List<ChatMessage> snapshot;
         var bucket = this.Bucket(conversationId);
         lock (bucket)
