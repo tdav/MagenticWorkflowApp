@@ -92,6 +92,8 @@ public static class Program
         services.AddSingleton<IAgentCatalogAccessor, AgentCatalogAccessor>();
         services.AddSingleton<ConcurrentFunction>();
         services.AddSingleton<AIFunction>(sp => sp.GetRequiredService<ConcurrentFunction>().AsAIFunction());
+        services.AddSingleton<MagenticFunction>();
+        services.AddSingleton<AIFunction>(sp => sp.GetRequiredService<MagenticFunction>().AsAIFunction());
         services.AddSingleton<IHostFunctionRegistry, HostFunctionRegistry>();
 
         services.AddSingleton<WorkflowRunner>();
