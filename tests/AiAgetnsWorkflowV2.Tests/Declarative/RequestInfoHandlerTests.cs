@@ -5,6 +5,7 @@ using Microsoft.Agents.AI;
 using Microsoft.Agents.AI.Workflows;
 using Microsoft.Agents.AI.Workflows.Declarative;
 using Microsoft.Extensions.AI;
+using Microsoft.Extensions.Logging.Abstractions;
 
 namespace AiAgetnsWorkflowV2.Tests.Declarative;
 
@@ -19,7 +20,7 @@ public class RequestInfoHandlerTests
 
     private static async Task<(string FinalText, int RequestInfoEventCount)> RunAsync(IHostFunctionRegistry functions)
     {
-        var handler = new RequestInfoHandler();
+        var handler = new RequestInfoHandler(NullLogger<RequestInfoHandler>.Instance);
         var options = new DeclarativeWorkflowOptions(new OllamaResponseAgentProvider(new Dictionary<string, AIAgent>()));
 
         using var reader = new StreamReader(DataPath("invoke-function.yaml"));
@@ -76,6 +77,47 @@ public class RequestInfoHandlerTests
         var (finalText, requestInfoEventCount) = await RunAsync(functions);
 
         finalText.Should().Contain("Unknown host function").And.Contain("TestFunction");
+        requestInfoEventCount.Should().Be(1);
+    }
+
+    [Test]
+    public async Task HandleAsync_function_throws_answers_with_error_text_and_workflow_completes()
+    {
+        // Exercises the catch (Exception) branch in InvokeAsync for real: without it, a throwing
+        // host function leaves run.SendResponseAsync unreached and the workflow hangs forever —
+        // the 15s CancellationTokenSource in RunAsync is what turns that regression into a failing
+        // assertion instead of a stuck test run.
+        Func<string, string> throwingImpl = text => throw new InvalidOperationException("boom");
+        var throwing = AIFunctionFactory.Create(throwingImpl, name: "TestFunction");
+        var functions = new HostFunctionRegistry(new[] { throwing });
+
+        var (finalText, requestInfoEventCount) = await RunAsync(functions);
+
+        finalText.Should().Contain("Host function 'TestFunction' failed").And.Contain("boom");
+        requestInfoEventCount.Should().Be(1);
+    }
+
+    [Test]
+    public async Task HandleAsync_host_function_sees_the_agent_catalog_pushed_by_the_caller()
+    {
+        // WorkflowRunner pushes the catalog via IAgentCatalogAccessor before starting the run and
+        // keeps it pushed for the run's whole lifetime (see WorkflowRunner.RunAsync). This proves
+        // the AsyncLocal value actually flows from that push, through InProcessExecution's event
+        // loop, into a host function invoked from inside HandleAsync — not just that the code reads
+        // right.
+        var catalogAccessor = new AgentCatalogAccessor();
+        var stubAgent = new StubAgent("StubAgent1", "irrelevant reply");
+        using var catalogScope = catalogAccessor.Push(
+            new Dictionary<string, AIAgent> { ["StubAgent1"] = stubAgent });
+
+        var readCatalog = AIFunctionFactory.Create(
+            (string text) => catalogAccessor.Current["StubAgent1"].Name,
+            name: "TestFunction");
+        var functions = new HostFunctionRegistry(new[] { readCatalog });
+
+        var (finalText, requestInfoEventCount) = await RunAsync(functions);
+
+        finalText.Should().Be("Result: StubAgent1");
         requestInfoEventCount.Should().Be(1);
     }
 }

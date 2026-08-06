@@ -20,7 +20,7 @@ public class WorkflowRunnerTests
         var loggerFactory = NullLoggerFactory.Instance;
         var catalog = new AgentCatalog(new StubChatClientFactory(), loggerFactory);
         var functions = new EmptyHostFunctionRegistry();
-        var requestHandler = new RequestInfoHandler();
+        var requestHandler = new RequestInfoHandler(NullLogger<RequestInfoHandler>.Instance);
         var catalogAccessor = new AgentCatalogAccessor();
 
         return new WorkflowRunner(catalog, functions, requestHandler, catalogAccessor, loggerFactory);
