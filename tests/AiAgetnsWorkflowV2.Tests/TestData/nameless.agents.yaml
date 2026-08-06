@@ -1,0 +1,5 @@
+expectedExecutorCount: 1
+agents:
+  - description: Agent with no name — must be rejected at load time.
+    instructions: |
+      This agent definition is intentionally invalid.

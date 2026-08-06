@@ -1,0 +1,12 @@
+expectedExecutorCount: 6
+agents:
+  - name: Researcher
+    description: Gathers raw material for the report.
+    instructions: |
+      Gather information on the requested topic and stamp it with the current UTC time.
+  - name: Summarizer
+    description: Condenses the research into a short summary.
+    instructions: |
+      Summarize the gathered research into a concise report.
+    temperature: 0.7
+    maxOutputTokens: 2048

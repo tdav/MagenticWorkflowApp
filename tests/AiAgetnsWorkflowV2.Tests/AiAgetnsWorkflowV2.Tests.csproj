@@ -15,4 +15,7 @@
   <ItemGroup>
     <ProjectReference Include="..\..\src-v2\AiAgetnsWorkflowV2.csproj" />
   </ItemGroup>
+  <ItemGroup>
+    <None Update="TestData\*.yaml"><CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory></None>
+  </ItemGroup>
 </Project>
