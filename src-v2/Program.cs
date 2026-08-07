@@ -107,6 +107,12 @@ public static class Program
         services.AddSingleton<AIFunction>(sp => sp.GetRequiredService<ConcurrentFunction>().AsAIFunction());
         services.AddSingleton<MagenticFunction>();
         services.AddSingleton<AIFunction>(sp => sp.GetRequiredService<MagenticFunction>().AsAIFunction());
+        services.AddSingleton<DeepResearchOrchestrator>();
+        services.AddSingleton<DeepResearchFunction>(sp => new DeepResearchFunction(
+            sp.GetRequiredService<DeepResearchOrchestrator>(),
+            Path.Combine(AppContext.BaseDirectory, DeepResearchFunction.DefaultConfigPath),
+            sp.GetRequiredService<ILogger<DeepResearchFunction>>()));
+        services.AddSingleton<AIFunction>(sp => sp.GetRequiredService<DeepResearchFunction>().AsAIFunction());
         services.AddSingleton<TimePlugin>();
         services.AddSingleton<AIFunction>(sp => sp.GetRequiredService<TimePlugin>().AsAIFunction());
         services.AddSingleton<WeatherPlugin>();
