@@ -1,0 +1,29 @@
+kind: Workflow
+beginDialog:
+  kind: OnConversationStart
+  id: workflow_simple
+  actions:
+    - kind: SetTextVariable
+      id: init_task
+      variable: Local.Task
+      value: Determine the current UTC time, then research the state of renewable energy adoption globally and provide a summary with key statistics for 2024.
+
+    - kind: InvokeFunctionTool
+      id: run_magentic
+      functionName: RunMagentic
+      requireApproval: false
+      arguments:
+        managerAgent: Manager
+        participantAgents: TimekeeperAgent,ResearchAgent,AnalystAgent
+        task: =Local.Task
+        maxRounds: 5
+        maxStalls: 2
+        maxResets: 1
+        requirePlanSignoff: false
+      output:
+        result: Local.MagenticOut
+        autoSend: false
+
+    - kind: SendActivity
+      id: say_result
+      activity: "{Local.MagenticOut}"

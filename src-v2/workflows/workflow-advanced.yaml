@@ -1,0 +1,29 @@
+kind: Workflow
+beginDialog:
+  kind: OnConversationStart
+  id: workflow_advanced
+  actions:
+    - kind: SetTextVariable
+      id: init_task
+      variable: Local.Task
+      value: "Create a comprehensive business plan for a SaaS startup providing AI-powered code review tools. Cover: 1) Market analysis with competitor research, 2) Technical architecture, 3) 3-year financial projections, 4) Go-to-market strategy, 5) Risk assessment. Tag the report with the current UTC time."
+
+    - kind: InvokeFunctionTool
+      id: run_magentic
+      functionName: RunMagentic
+      requireApproval: false
+      arguments:
+        managerAgent: Manager
+        participantAgents: TimekeeperAgent,MarketResearchAgent,TechnicalArchitectAgent,FinancialAnalystAgent,MarketingStrategistAgent,RiskAnalystAgent,BusinessWriterAgent
+        task: =Local.Task
+        maxRounds: 15
+        maxStalls: 4
+        maxResets: 3
+        requirePlanSignoff: true
+      output:
+        result: Local.MagenticOut
+        autoSend: false
+
+    - kind: SendActivity
+      id: say_result
+      activity: "{Local.MagenticOut}"

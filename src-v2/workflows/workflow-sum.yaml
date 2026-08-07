@@ -1,0 +1,29 @@
+kind: Workflow
+beginDialog:
+  kind: OnConversationStart
+  id: workflow_sum
+  actions:
+    - kind: SetTextVariable
+      id: init_task
+      variable: Local.Task
+      value: Запусти счётчик от 1 до 20. На каждом шаге CounterAgent называет следующее число, SummerAgent накапливает сумму. Как только текущее число достигнет 10 — остановись и выведи итоговую сумму чисел от 1 до 10.
+
+    - kind: InvokeFunctionTool
+      id: run_magentic
+      functionName: RunMagentic
+      requireApproval: false
+      arguments:
+        managerAgent: Manager
+        participantAgents: CounterAgent,SummerAgent
+        task: =Local.Task
+        maxRounds: 30
+        maxStalls: 3
+        maxResets: 1
+        requirePlanSignoff: false
+      output:
+        result: Local.MagenticOut
+        autoSend: false
+
+    - kind: SendActivity
+      id: say_result
+      activity: "{Local.MagenticOut}"

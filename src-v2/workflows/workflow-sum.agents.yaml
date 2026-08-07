@@ -1,0 +1,29 @@
+# expectedExecutorCount = 7: root(+2) + SetTextVariable(1) + InvokeFunctionTool(3) + SendActivity(1)
+# = 2 + 1 + 3 + 1 = 7. Same shape as workflow-simple.agents.yaml / workflow-concurrent.yaml.
+#
+# Matches V1's src/workflow-sum.json (workflowType: Magentic, manager.maxRoundCount=30/
+# maxStallCount=3/maxResetCount=1/enablePlanReview=false). "Manager" coordinator agent is new in V2
+# (see workflow-simple.agents.yaml header) — same instruction text reused across all four Magentic
+# conversions.
+#
+# V1's settings.retryAttempts / settings.environment were never read by any V1 executor (decorative)
+# and are not carried over. V1's settings.timeoutSeconds (600s) WAS read
+# (MagenticWorkflowExecutor.cs) but RunMagentic has no timeout parameter — same feature-parity gap
+# as workflow-config.agents.yaml, flagged in task-15-16-report.md rather than silently dropped.
+expectedExecutorCount: 7
+agents:
+  - name: Manager
+    description: Plans the task, tracks progress, and selects the next participant agent.
+    instructions: |
+      You are the Magentic orchestration manager. Break the task down, track what has and has not
+      been done yet, and decide which participant agent should act next until the task is fully
+      completed. When asked for a plan or a progress update, respond with valid JSON matching the
+      requested schema.
+  - name: CounterAgent
+    description: "Счётчик: генерирует числа по одному за шаг, начиная с 1"
+    instructions: |
+      Вы — счётчик. При каждом обращении называйте следующее число в последовательности (1, 2, 3 … 20). Передавайте это число агенту SummerAgent. Не делайте ничего другого — только называйте очередное число.
+  - name: SummerAgent
+    description: Суммирует все числа, полученные от CounterAgent
+    instructions: |
+      Вы — накопитель суммы. Получайте число от CounterAgent, прибавляйте его к текущей сумме и сообщайте менеджеру актуальное значение суммы и последнее принятое число. Формат ответа: 'Текущее число: N, Накопленная сумма: S'.

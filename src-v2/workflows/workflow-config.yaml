@@ -1,0 +1,29 @@
+kind: Workflow
+beginDialog:
+  kind: OnConversationStart
+  id: workflow_config
+  actions:
+    - kind: SetTextVariable
+      id: init_task
+      variable: Local.Task
+      value: Я готовлю отчёт об энергоэффективности различных архитектур моделей машинного обучения. Сравните приблизительное потребление энергии при обучении и инференсе моделей ResNet-50, BERT-base и GPT-2 на стандартных наборах данных (например, ImageNet для ResNet, GLUE для BERT, WebText для GPT-2). Затем оцените выбросы CO2, связанные с каждой из них, при условии обучения на виртуальной машине Azure Standard_NC6s_v3 в течение 24 часов. Представьте результаты в виде таблиц и порекомендуйте наиболее энергоэффективную модель для каждого типа задач (классификация изображений, классификация текста и генерация текста).
+
+    - kind: InvokeFunctionTool
+      id: run_magentic
+      functionName: RunMagentic
+      requireApproval: false
+      arguments:
+        managerAgent: Manager
+        participantAgents: ResearcherAgent,CoderAgent
+        task: =Local.Task
+        maxRounds: 10
+        maxStalls: 3
+        maxResets: 2
+        requirePlanSignoff: false
+      output:
+        result: Local.MagenticOut
+        autoSend: false
+
+    - kind: SendActivity
+      id: say_result
+      activity: "{Local.MagenticOut}"

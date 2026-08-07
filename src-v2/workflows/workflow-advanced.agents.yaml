@@ -1,0 +1,61 @@
+# expectedExecutorCount = 7: root(+2) + SetTextVariable(1) + InvokeFunctionTool(3) + SendActivity(1)
+# = 2 + 1 + 3 + 1 = 7. Same shape as workflow-simple.agents.yaml / workflow-concurrent.yaml — the
+# graph cost does not depend on the number of Magentic participants (7 here vs. 2-3 in the other
+# three files): they are all resolved inside the single RunMagentic InvokeFunctionTool call, never
+# as separate InvokeAzureAgent actions.
+#
+# Matches V1's src/workflow-advanced.json (workflowType: Magentic, manager.maxRoundCount=15/
+# maxStallCount=4/maxResetCount=3/enablePlanReview=true). "Manager" coordinator agent is new in V2
+# (see workflow-simple.agents.yaml header) — same instruction text reused across all four Magentic
+# conversions. V1's settings._note was never read (decorative) and is not carried over.
+#
+# requirePlanSignoff: true — what this actually does (customer decision, already implemented and
+# tested, see MagenticFunction.cs / task-7-report.md): the SDK raises a plan-review RequestInfoEvent,
+# which RunMagentic answers by auto-approving every plan (there is no human on the other end of a
+# host function) and logging the plan text plus an explicit "auto-approved, no human involved" note.
+# It is NOT a blocking human-review gate — V1's enablePlanReview: true was never read by V1 either
+# (MagenticWorkflowExecutor.cs never consults config.Manager.EnablePlanReview), so this is a case
+# where V2 gives the flag real (if non-blocking) effect that V1's config never had at all.
+expectedExecutorCount: 7
+agents:
+  - name: Manager
+    description: Plans the task, tracks progress, and selects the next participant agent.
+    instructions: |
+      You are the Magentic orchestration manager. Break the task down, track what has and has not
+      been done yet, and decide which participant agent should act next until the task is fully
+      completed. When asked for a plan or a progress update, respond with valid JSON matching the
+      requested schema.
+  - name: TimekeeperAgent
+    description: Stamps the report with a UTC timestamp
+    instructions: |
+      Call TimePlugin once and return the timestamp.
+    # V1's plugins: ["TimePlugin"] -> the host function registered under the same GetCurrentTime
+    # name TimePlugin exposes (see plan's "Правило по инструментам агента").
+    plugins: [GetCurrentTime]
+  - name: MarketResearchAgent
+    description: Market analysis, competitor research, trends
+    instructions: |
+      Analyze market opportunities, identify competitors, assess market size and trends. Provide data-driven insights with sources.
+  - name: TechnicalArchitectAgent
+    description: Software architecture and system design
+    instructions: |
+      Design scalable, secure technical architectures. Cover cloud infrastructure, microservices, databases, APIs, security. Include diagrams and specifications.
+  - name: FinancialAnalystAgent
+    description: Financial modeling and projections
+    instructions: |
+      Build revenue forecasts, cost structures, cash flow analysis, break-even calculations. Use realistic assumptions and provide sensitivity analysis.
+    # V1's tools: ["CodeInterpreter"] has no V2 equivalent (hosted tool, nothing in
+    # IHostFunctionRegistry to map it to) — FinancialAnalystAgent stays without it. See
+    # task-15-16-report.md.
+  - name: MarketingStrategistAgent
+    description: Go-to-market and marketing strategy
+    instructions: |
+      Develop GTM strategy: customer acquisition channels, pricing, brand positioning, growth tactics. Focus on B2B SaaS best practices.
+  - name: RiskAnalystAgent
+    description: Risk assessment and mitigation
+    instructions: |
+      Identify technical, market, financial, operational, and legal risks. Propose mitigation strategies with probability and impact.
+  - name: BusinessWriterAgent
+    description: Final business document writer
+    instructions: |
+      Synthesize all sources into a cohesive, executive-level business plan. Use clear language and proper formatting.
