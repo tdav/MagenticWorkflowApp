@@ -51,22 +51,25 @@ public sealed class MagenticFunction
 
     internal async Task<string> RunMagenticAsync(
         string managerAgent, string participantAgents, string task,
-        int maxRounds, int maxStalls, int maxResets, bool requirePlanSignoff)
+        int maxRounds, int maxStalls, int maxResets, bool requirePlanSignoff,
+        CancellationToken cancellationToken = default)
     {
         var workflow = this.BuildWorkflow(
             managerAgent, participantAgents, maxRounds, maxStalls, maxResets, requirePlanSignoff);
 
-        await using var run = await InProcessExecution.RunStreamingAsync(workflow, task).ConfigureAwait(false);
+        await using var run = await InProcessExecution
+            .RunStreamingAsync(workflow, task, cancellationToken: cancellationToken)
+            .ConfigureAwait(false);
 
         // SDK 1.13: agent executors (ChatProtocolExecutor) buffer incoming messages and only take
         // their turn on receiving a TurnToken — without it the run halts instantly having executed
         // nothing. Same fix as ConcurrentFunction / MagenticWorkflowApp.Services.Executors.AgentTeamBuilder
-        // (V1, commit f5a8030).
+        // (V1, commit f5a8030). TrySendMessageAsync has no CancellationToken overload in SDK 1.13.
         await run.TrySendMessageAsync(new TurnToken(emitEvents: true)).ConfigureAwait(false);
 
         List<ChatMessage>? output = null;
         var errors = new List<Exception>();
-        await foreach (var evt in run.WatchStreamAsync().ConfigureAwait(false))
+        await foreach (var evt in run.WatchStreamAsync(cancellationToken).ConfigureAwait(false))
         {
             switch (evt)
             {
@@ -75,7 +78,7 @@ public sealed class MagenticFunction
                     break;
 
                 case RequestInfoEvent request:
-                    await this.HandleRequestAsync(run, request).ConfigureAwait(false);
+                    await this.HandleRequestAsync(run, request, cancellationToken).ConfigureAwait(false);
                     break;
 
                 case MagenticPlanCreatedEvent plan:
@@ -140,8 +143,10 @@ public sealed class MagenticFunction
     /// experimentally (see task-7-report.md): this is the only <see cref="RequestInfoEvent"/> payload
     /// type a plain (non-declarative) Magentic run raises.
     /// </summary>
-    private async Task HandleRequestAsync(StreamingRun run, RequestInfoEvent request)
+    private async Task HandleRequestAsync(StreamingRun run, RequestInfoEvent request, CancellationToken cancellationToken)
     {
+        cancellationToken.ThrowIfCancellationRequested();
+
         if (!request.Request.TryGetDataAs<MagenticPlanReviewRequest>(out var review) || review is null)
         {
             this.logger.LogError(

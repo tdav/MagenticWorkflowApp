@@ -32,7 +32,8 @@ public sealed class ConcurrentFunction
                       "strategy: collect (SDK default — every participant's last answer), merge (all answers " +
                       "joined into one message), or vote (the most common answer wins).");
 
-    internal async Task<string> RunConcurrentAgentsAsync(string agentNames, string prompt, string strategy)
+    internal async Task<string> RunConcurrentAgentsAsync(
+        string agentNames, string prompt, string strategy, CancellationToken cancellationToken = default)
     {
         var names = agentNames.Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries);
         if (names.Length == 0)
@@ -59,23 +60,39 @@ public sealed class ConcurrentFunction
             ? AgentWorkflowBuilder.BuildConcurrent(participants)
             : AgentWorkflowBuilder.BuildConcurrent(participants, aggregator);
 
-        await using var run = await InProcessExecution.RunStreamingAsync(workflow, prompt).ConfigureAwait(false);
+        await using var run = await InProcessExecution
+            .RunStreamingAsync(workflow, prompt, cancellationToken: cancellationToken)
+            .ConfigureAwait(false);
 
         // SDK 1.13: agent executors (ChatProtocolExecutor) buffer incoming messages and only take
         // their turn on receiving a TurnToken — without it the run halts instantly having executed
         // nothing. Same fix as MagenticWorkflowApp.Services.Executors.AgentTeamBuilder.RunWorkflowAsync
         // (V1, commit f5a8030); AgentWorkflowBuilder.BuildConcurrent uses the same executor type.
+        // TrySendMessageAsync has no CancellationToken overload in SDK 1.13.
         await run.TrySendMessageAsync(new TurnToken(emitEvents: true)).ConfigureAwait(false);
 
         List<ChatMessage>? output = null;
         var errors = new List<Exception>();
-        await foreach (var evt in run.WatchStreamAsync().ConfigureAwait(false))
+        await foreach (var evt in run.WatchStreamAsync(cancellationToken).ConfigureAwait(false))
         {
             switch (evt)
             {
                 case WorkflowOutputEvent o when o.Data is List<ChatMessage> messages:
                     output = messages;
                     break;
+
+                // Concurrent fan-out (AgentWorkflowBuilder.BuildConcurrent) has no InvokeFunctionTool
+                // actions and no Magentic plan-review step, so nothing here should ever raise a
+                // RequestInfoEvent. This is the only one of the three event loops in this project
+                // (WorkflowRunner, MagenticFunction, this one) that used to leave it unhandled — a
+                // request would fall through the switch, WatchStreamAsync would never see the
+                // RequestHaltEvent it needs to end, and the run would hang forever with no error.
+                // Fail loudly instead: see MagenticFunction.HandleRequestAsync for the same reasoning.
+                case RequestInfoEvent request:
+                    throw new NotSupportedException(
+                        $"RunConcurrentAgents received an unexpected external request (type: " +
+                        $"{request.Request.Data.TypeId}). Concurrent fan-out has no request-handling " +
+                        "path configured for it.");
 
                 case ExecutorFailedEvent failed:
                     errors.Add(failed.Data as Exception

@@ -65,7 +65,9 @@ public sealed class WorkflowRunner
 
         this.VerifyShape(workflow, catalogResult.ExpectedExecutorCount, yamlPath);
 
-        var run = await InProcessExecution.RunStreamingAsync(workflow, input).ConfigureAwait(false);
+        await using var run = await InProcessExecution
+            .RunStreamingAsync(workflow, input, cancellationToken: cancellationToken)
+            .ConfigureAwait(false);
 
         // The declarative engine drives one action after another along the YAML graph's edges — there
         // is no top-level construct that puts two agents "in flight" at once (fan-out concurrency runs
@@ -74,7 +76,7 @@ public sealed class WorkflowRunner
         this.activityLogger.SetWorkflowMode(WorkflowDisplayMode.Sequential);
 
         var lastOutput = string.Empty;
-        await foreach (var evt in run.WatchStreamAsync().ConfigureAwait(false))
+        await foreach (var evt in run.WatchStreamAsync(cancellationToken).ConfigureAwait(false))
         {
             switch (evt)
             {
