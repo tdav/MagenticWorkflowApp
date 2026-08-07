@@ -1,0 +1,72 @@
+kind: Workflow
+beginDialog:
+  kind: OnConversationStart
+  id: workflow_with_plugins
+  actions:
+    - kind: SetTextVariable
+      id: init_task
+      variable: Local.Task
+      value: Stamp the current UTC time, then report the weather in Moscow and Tokyo, and finally compose a short briefing.
+
+    - kind: InvokeFunctionTool
+      id: call_get_current_time
+      functionName: GetCurrentTime
+      requireApproval: false
+      output:
+        result: Local.CurrentTime
+        autoSend: false
+
+    - kind: InvokeAzureAgent
+      id: invoke_clock_agent
+      conversationId: =System.ConversationId
+      agent:
+        name: ClockAgent
+      input:
+        messages: ="Current time from GetCurrentTime: " & Local.CurrentTime & ". " & System.LastMessage.Text
+      output:
+        messages: Local.ClockOut
+        autoSend: true
+
+    - kind: InvokeFunctionTool
+      id: call_get_weather_moscow
+      functionName: GetWeather
+      requireApproval: false
+      arguments:
+        city: ="Moscow"
+      output:
+        result: Local.WeatherMoscow
+        autoSend: false
+
+    - kind: InvokeFunctionTool
+      id: call_get_weather_tokyo
+      functionName: GetWeather
+      requireApproval: false
+      arguments:
+        city: ="Tokyo"
+      output:
+        result: Local.WeatherTokyo
+        autoSend: false
+
+    - kind: InvokeAzureAgent
+      id: invoke_weather_agent
+      conversationId: =System.ConversationId
+      agent:
+        name: WeatherAgent
+      input:
+        messages: ="Moscow: " & Local.WeatherMoscow & ". Tokyo: " & Local.WeatherTokyo
+      output:
+        messages: Local.WeatherOut
+        autoSend: true
+
+    - kind: InvokeAzureAgent
+      id: invoke_briefing_agent
+      conversationId: =System.ConversationId
+      agent:
+        name: BriefingAgent
+      output:
+        messages: Local.BriefingOut
+        autoSend: true
+
+    - kind: SendActivity
+      id: say_briefing
+      activity: "{Last(Local.BriefingOut).Text}"

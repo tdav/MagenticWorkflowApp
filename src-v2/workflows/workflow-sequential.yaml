@@ -1,0 +1,51 @@
+kind: Workflow
+beginDialog:
+  kind: OnConversationStart
+  id: workflow_sequential
+  actions:
+    - kind: SetTextVariable
+      id: init_task
+      variable: Local.Task
+      value: Create a research report on quantum computing applications in cryptography. Include current state, applications, security implications, and trends.
+
+    - kind: InvokeAzureAgent
+      id: invoke_data_collector
+      conversationId: =System.ConversationId
+      agent:
+        name: DataCollectorAgent
+      input:
+        messages: =System.LastMessage.Text
+      output:
+        messages: Local.DataCollectorOut
+        autoSend: true
+
+    - kind: InvokeAzureAgent
+      id: invoke_research_analyst
+      conversationId: =System.ConversationId
+      agent:
+        name: ResearchAnalystAgent
+      output:
+        messages: Local.ResearchAnalystOut
+        autoSend: true
+
+    - kind: InvokeAzureAgent
+      id: invoke_security_expert
+      conversationId: =System.ConversationId
+      agent:
+        name: SecurityExpertAgent
+      output:
+        messages: Local.SecurityExpertOut
+        autoSend: true
+
+    - kind: InvokeAzureAgent
+      id: invoke_report_writer
+      conversationId: =System.ConversationId
+      agent:
+        name: ReportWriterAgent
+      output:
+        messages: Local.ReportWriterOut
+        autoSend: true
+
+    - kind: SendActivity
+      id: say_report
+      activity: "{Last(Local.ReportWriterOut).Text}"

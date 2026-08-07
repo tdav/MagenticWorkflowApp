@@ -1,0 +1,28 @@
+# expectedExecutorCount = 20: root(+2) + SetTextVariable(1) + InvokeAzureAgent x4 (4 each = 16)
+# + SendActivity(1) = 2 + 1 + 16 + 1 = 20. Confirmed by building this file (see task-11-report.md):
+# ReflectExecutors().Count == 20, and every action id above appears among its keys.
+#
+# NOTE for Tasks 12-17: the plan's Task 11 prose ("1 + 4 + 1 = 6 -> 8 executors") undercounts —
+# it treated "4 agents" as costing 1 executor each inside the flat N+2 formula, contradicting the
+# cost table (InvokeAzureAgent = 4) and the live fixture
+# tests/AiAgetnsWorkflowV2.Tests/TestData/invoke-agent.agents.yaml, which already asserts a single
+# InvokeAzureAgent alone builds to 6 (= 4 + 2 root). Use the cost table, not the flat N+2 shortcut,
+# for any file containing InvokeAzureAgent or InvokeFunctionTool actions.
+expectedExecutorCount: 20
+agents:
+  - name: DataCollectorAgent
+    description: Collects information from sources
+    instructions: |
+      Gather information about quantum computing and cryptography. Include recent papers, developments, and industry news. Stamp the report with the current UTC time.
+  - name: ResearchAnalystAgent
+    description: Analyzes data and identifies insights
+    instructions: |
+      Analyze the collected data, identify trends, evaluate sources, and synthesize findings.
+  - name: SecurityExpertAgent
+    description: Evaluates security implications
+    instructions: |
+      Assess security implications of quantum computing on cryptography. Identify vulnerabilities and mitigation strategies.
+  - name: ReportWriterAgent
+    description: Synthesizes findings into a report
+    instructions: |
+      Create a structured report with executive summary, analysis, conclusions, and recommendations.

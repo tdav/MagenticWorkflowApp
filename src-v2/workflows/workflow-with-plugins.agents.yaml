@@ -1,0 +1,27 @@
+# expectedExecutorCount = 25: root(+2) + SetTextVariable(1) + InvokeFunctionTool x3 (3 each = 9)
+# + InvokeAzureAgent x3 (4 each = 12) + SendActivity(1) = 2 + 1 + 9 + 12 + 1 = 25.
+# Confirmed by building this file (see task-11-report.md): ReflectExecutors().Count == 25, and
+# every action id above appears among its keys.
+#
+# Tool-binding decision (see task-11-report.md for full rationale): GetCurrentTime/GetWeather are
+# invoked via InvokeFunctionTool in the graph, NOT bound to the agent's ChatOptions.Tools. The
+# codebase already commits to that split — Program.cs registers TimePlugin/WeatherPlugin/
+# SerperSearchPlugin exclusively as AIFunction entries in IHostFunctionRegistry ("Host functions
+# bridged into InvokeFunctionTool"), while ChatOptions.Tools (AgentCatalog's "mcpServers" sidecar
+# key, Task 9b) is reserved for MCP-sourced tools. Each InvokeFunctionTool result is concatenated
+# with "&" into the next agent's input.messages, so the agent still receives the real tool value
+# even though it cannot call the tool itself mid-turn — instructions stay verbatim from V1's JSON.
+expectedExecutorCount: 25
+agents:
+  - name: ClockAgent
+    description: Reports the current UTC timestamp
+    instructions: |
+      Call TimePlugin.GetCurrentTime once and return the ISO-8601 timestamp.
+  - name: WeatherAgent
+    description: Reports weather for two cities
+    instructions: |
+      Use WeatherPlugin.GetWeather for both 'Moscow' and 'Tokyo'. Return both lines exactly as the tool produces them.
+  - name: BriefingAgent
+    description: Composes a one-paragraph briefing
+    instructions: |
+      Combine the timestamp from ClockAgent and the weather lines from WeatherAgent into a one-paragraph daily briefing.
