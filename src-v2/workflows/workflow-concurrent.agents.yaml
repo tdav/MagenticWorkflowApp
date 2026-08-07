@@ -1,0 +1,29 @@
+# expectedExecutorCount = 7: root(+2) + SetTextVariable(1) + InvokeFunctionTool(3)
+# + SendActivity(1) = 2 + 1 + 3 + 1 = 7.
+#
+# The declarative schema has no native fan-out/fan-in/aggregation (see plan Task 14): the four
+# industry agents below are never referenced by an InvokeAzureAgent action. Instead
+# run_industry_panel (workflow-concurrent.yaml) calls the host function RunConcurrentAgents, which
+# resolves these names from the ambient IAgentCatalogAccessor catalog and runs them concurrently
+# via AgentWorkflowBuilder.BuildConcurrent, aggregating with the "merge" strategy — matching V1's
+# src/workflow-concurrent.json orchestration.concurrent (participantAgents + aggregationStrategy:
+# "Merge"). manager/settings from that JSON were decorative in V1 (never read) and are not carried
+# over here.
+expectedExecutorCount: 7
+agents:
+  - name: HealthcareAnalystAgent
+    description: Analyzes AI impact in healthcare industry
+    instructions: |
+      You are a healthcare industry analyst. Analyze how AI is transforming healthcare: diagnosis, treatment planning, drug discovery, patient care. Include specific examples, case studies, adoption rates, benefits (improved accuracy, efficiency), challenges (privacy, regulation, costs), and future trends. Provide data and statistics where possible.
+  - name: FinanceAnalystAgent
+    description: Analyzes AI impact in financial services
+    instructions: |
+      You are a financial services analyst. Examine AI applications in finance: fraud detection, algorithmic trading, risk assessment, customer service, lending decisions. Discuss adoption by banks and fintech, benefits (speed, accuracy, cost reduction), challenges (bias, regulation, security), and emerging trends. Include relevant statistics and examples.
+  - name: EducationAnalystAgent
+    description: Analyzes AI impact in education sector
+    instructions: |
+      You are an education technology specialist. Analyze AI in education: personalized learning, automated grading, intelligent tutoring systems, content creation, student assessment. Cover K-12, higher education, and corporate training. Discuss benefits (personalization, accessibility), challenges (equity, teacher roles), and future directions. Provide concrete examples.
+  - name: TransportAnalystAgent
+    description: Analyzes AI impact in transportation
+    instructions: |
+      You are a transportation industry expert. Examine AI in transportation: autonomous vehicles, traffic management, route optimization, predictive maintenance, logistics. Cover current state, major players, benefits (safety, efficiency), challenges (regulation, infrastructure, ethics), and future outlook. Include statistics and real-world implementations.

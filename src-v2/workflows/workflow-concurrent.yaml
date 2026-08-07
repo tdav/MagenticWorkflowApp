@@ -1,0 +1,25 @@
+kind: Workflow
+beginDialog:
+  kind: OnConversationStart
+  id: workflow_concurrent
+  actions:
+    - kind: SetTextVariable
+      id: init_task
+      variable: Local.Task
+      value: Analyze the impact of artificial intelligence across different industries: healthcare, finance, education, and transportation. Each analysis should cover current adoption, benefits, challenges, and future outlook.
+
+    - kind: InvokeFunctionTool
+      id: run_industry_panel
+      functionName: RunConcurrentAgents
+      requireApproval: false
+      arguments:
+        agentNames: HealthcareAnalystAgent,FinanceAnalystAgent,EducationAnalystAgent,TransportAnalystAgent
+        prompt: =System.LastMessage.Text
+        strategy: merge
+      output:
+        result: Local.PanelOut
+        autoSend: false
+
+    - kind: SendActivity
+      id: say_panel
+      activity: "{Local.PanelOut}"
