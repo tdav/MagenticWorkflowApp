@@ -44,7 +44,10 @@ public sealed class MagenticFunction
                       "progress and picks the next speaker among the given participant agents until " +
                       "the task is done or a limit is hit. Returns the final answer as text. The " +
                       "manager model must reliably return valid JSON (e.g. glm-5.2) — models without " +
-                      "that (e.g. gpt-oss) cause repeated stall/replan cycles instead of progress.");
+                      "that (e.g. gpt-oss) cause repeated stall/replan cycles instead of progress. " +
+                      "requirePlanSignoff does not block execution: there is no human reviewer in this " +
+                      "host function, so every plan is approved automatically without human involvement; " +
+                      "the flag only controls whether a plan review step is raised and the plan logged.");
 
     internal async Task<string> RunMagenticAsync(
         string managerAgent, string participantAgents, string task,
@@ -141,13 +144,25 @@ public sealed class MagenticFunction
     {
         if (!request.Request.TryGetDataAs<MagenticPlanReviewRequest>(out var review) || review is null)
         {
+            this.logger.LogError(
+                "RunMagentic received an unsupported external request. Actual request data type: {TypeId}",
+                request.Request.Data.TypeId);
             throw new NotSupportedException(
                 $"RunMagentic received an unsupported external request. Actual request data type: " +
                 $"{request.Request.Data.TypeId}.");
         }
 
+        // review.Plan is the ChatMessage the manager proposed (MagenticPlanReviewRequest ctor param
+        // "Plan" — confirmed via XML docs on microsoft.agents.ai.workflows 1.13.0, since
+        // MagenticWorkflowBuilder doc comments don't cover this type). Logged here rather than left
+        // to MagenticPlanCreatedEvent alone so the auto-approval decision and the plan it was made
+        // against sit next to each other in the log.
         this.logger.LogInformation(
-            "RunMagentic auto-approving plan review (stalled={IsStalled})", review.IsStalled);
+            "RunMagentic plan review request (stalled={IsStalled}): {Plan}",
+            review.IsStalled, Truncate(review.Plan.Text));
+        this.logger.LogInformation(
+            "RunMagentic auto-approved the plan above — no human reviewer exists in this host function; " +
+            "requirePlanSignoff only controls whether this review step happens at all.");
         await run.SendResponseAsync(request.Request.CreateResponse(review.Approve())).ConfigureAwait(false);
     }
 

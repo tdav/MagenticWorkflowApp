@@ -22,6 +22,9 @@ public class MagenticFunctionTests
         // MagenticWorkflowBuilder exposes no property listing its added participants, but the built
         // Workflow does: ReflectExecutors() keys are "{AgentName}_{guid}", one per participant, in
         // AddParticipants call order (verified experimentally against SDK 1.13 — see task-7-report.md).
+        // Assumption: Dictionary<string, ExecutorBinding> (the concrete type ReflectExecutors() returns)
+        // enumerates in insertion order. That is CLR implementation behavior, not a documented contract —
+        // if a future SDK version changes iteration order, this test needs rewriting, not just retuning.
         var accessor = new AgentCatalogAccessor();
         var manager = new StubAgent("Manager", "manager reply");
         var b = new StubAgent("B", "b reply");
@@ -40,6 +43,19 @@ public class MagenticFunctionTests
         participantKeys[0].Should().StartWith("B_");
         participantKeys[1].Should().StartWith("A_");
         participantKeys[2].Should().StartWith("C_");
+    }
+
+    [Test]
+    public void AsAIFunction_Description_DisclosesAutomaticPlanApproval()
+    {
+        // Guards against someone rewriting the description and dropping the disclosure that
+        // requirePlanSignoff never gets a real human reviewer — see MagenticFunction.HandleRequestAsync.
+        var accessor = new AgentCatalogAccessor();
+        var sut = CreateSut(accessor);
+
+        var description = sut.AsAIFunction().Description;
+
+        description.Should().Contain("requirePlanSignoff").And.Contain("approved automatically");
     }
 
     [Test]
