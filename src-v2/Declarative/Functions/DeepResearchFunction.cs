@@ -1,3 +1,4 @@
+using AiAgetnsWorkflowV2.Ai;
 using AiAgetnsWorkflowV2.Exceptions;
 using AiAgetnsWorkflowV2.Models;
 using Microsoft.Extensions.AI;
@@ -81,7 +82,41 @@ public sealed class DeepResearchFunction
         var config = Deserializer.Deserialize<DeepResearchConfiguration>(yaml)
             ?? throw new WorkflowValidationException($"DeepResearch pipeline config is empty: {this.configPath}");
 
+        ValidateRoles(config, this.configPath);
+
         this.logger.LogInformation("Loaded DeepResearch pipeline config from {Path}", this.configPath);
         return config;
+    }
+
+    /// <summary>
+    /// Guards against a sidecar that never declares one of the five roles: YamlDotNet silently
+    /// leaves a missing mapping key as the property's default — an <see cref="AgentDefinition"/>
+    /// with empty Name and Instructions — instead of failing to deserialize, so an incomplete
+    /// sidecar would otherwise reach the pipeline as a silently "empty" agent.
+    /// </summary>
+    internal static void ValidateRoles(DeepResearchConfiguration config, string sidecarPath)
+    {
+        var roles = new (string RoleName, AgentDefinition Definition)[]
+        {
+            ("Clarifier", config.Clarifier),
+            ("Planner", config.Planner),
+            ("Researcher", config.Researcher),
+            ("Critic", config.Critic),
+            ("Synthesizer", config.Synthesizer),
+        };
+
+        foreach (var (roleName, definition) in roles)
+        {
+            if (string.IsNullOrWhiteSpace(definition.Name))
+            {
+                throw new WorkflowValidationException(
+                    $"DeepResearch role '{roleName}' in {sidecarPath} must have a non-empty name.");
+            }
+            if (string.IsNullOrWhiteSpace(definition.Instructions))
+            {
+                throw new WorkflowValidationException(
+                    $"DeepResearch role '{roleName}' in {sidecarPath} must have non-empty instructions.");
+            }
+        }
     }
 }

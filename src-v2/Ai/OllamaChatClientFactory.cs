@@ -8,7 +8,12 @@ namespace AiAgetnsWorkflowV2.Ai;
 
 public interface IOllamaChatClientFactory
 {
-    IChatClient Create();
+    /// <param name="historyWindowOverride">
+    /// Overrides <see cref="ContextBudgetConfiguration.HistoryWindowMessages"/> for the single
+    /// <see cref="TokenTrimmingChatClient"/> this builds. Pass null to use the configured default
+    /// (matches the previous parameterless <c>Create()</c> behavior).
+    /// </param>
+    IChatClient Create(int? historyWindowOverride = null);
 }
 
 /// <summary>
@@ -31,7 +36,7 @@ public sealed class OllamaChatClientFactory : IOllamaChatClientFactory
         this.loggerFactory = loggerFactory;
     }
 
-    public IChatClient Create()
+    public IChatClient Create(int? historyWindowOverride = null)
     {
         if (string.IsNullOrWhiteSpace(this.options.ApiKey))
         {
@@ -50,6 +55,7 @@ public sealed class OllamaChatClientFactory : IOllamaChatClientFactory
         return new TokenTrimmingChatClient(
             inner,
             () => this.budget,
-            this.loggerFactory.CreateLogger<TokenTrimmingChatClient>());
+            this.loggerFactory.CreateLogger<TokenTrimmingChatClient>(),
+            historyWindowOverride);
     }
 }

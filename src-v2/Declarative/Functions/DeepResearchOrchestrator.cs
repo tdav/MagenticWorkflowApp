@@ -73,19 +73,13 @@ public sealed class DeepResearchOrchestrator
 
         var searchTools = new AITool[] { this.googleSearch.AsAIFunction() };
 
-        // Every agent shares one Ollama client (matches AgentCatalog); the four persistent roles
-        // additionally get a second TokenTrimmingChatClient layered on top with ChatReducerWindow
-        // as historyWindowOverride (its 4th ctor parameter). Layering — rather than widening
-        // IOllamaChatClientFactory's surface for this one caller — keeps Task 2's factory
-        // untouched: the outer wrapper trims to the smaller window first, so the inner
-        // (default-window) wrapper it delegates to is always already within its own bound and a
-        // no-op. Researchers get no override, matching V1 (only the four persistent roles did).
+        // Researchers and the four persistent roles get their own single-layer TokenTrimmingChatClient
+        // each (IOllamaChatClientFactory.Create wraps exactly once), so there is one budget check per
+        // call instead of two nested ones racing over the same MaxInputTokens. Researchers use the
+        // configured default window; the four persistent roles use ChatReducerWindow, matching V1
+        // (only the four persistent roles got the smaller window there too).
         var researcherClient = this.chatClientFactory.Create();
-        var roleClient = new TokenTrimmingChatClient(
-            researcherClient,
-            () => this.budget,
-            this.loggerFactory.CreateLogger<TokenTrimmingChatClient>(),
-            historyWindowOverride: config.ChatReducerWindow);
+        var roleClient = this.chatClientFactory.Create(config.ChatReducerWindow);
 
         var clarifier = this.BuildAgent(roleClient, config.Clarifier, searchTools);
         var planner = this.BuildAgent(roleClient, config.Planner, tools: null);

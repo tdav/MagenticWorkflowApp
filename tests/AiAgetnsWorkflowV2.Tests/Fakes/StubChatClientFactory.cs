@@ -21,7 +21,10 @@ public sealed class StubChatClientFactory : IOllamaChatClientFactory
     /// <summary>The client handed back by the most recent <see cref="Create"/> call, for post-hoc inspection.</summary>
     public FakeChatClient? LastClient { get; private set; }
 
-    public IChatClient Create()
+    /// <summary>The <c>historyWindowOverride</c> passed to the most recent <see cref="Create"/> call.</summary>
+    public int? LastHistoryWindowOverride { get; private set; }
+
+    public IChatClient Create(int? historyWindowOverride = null)
     {
         var client = new FakeChatClient
         {
@@ -30,6 +33,7 @@ public sealed class StubChatClientFactory : IOllamaChatClientFactory
                 : new ChatClientMetadata("Ollama", new Uri("https://ollama.com"), this.globalModelId),
         };
         this.LastClient = client;
+        this.LastHistoryWindowOverride = historyWindowOverride;
         return client;
     }
 }
