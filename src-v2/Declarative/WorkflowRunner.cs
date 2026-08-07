@@ -10,6 +10,7 @@ public sealed class WorkflowRunner
     private readonly AgentCatalog catalog;
     private readonly IHostFunctionRegistry functions;
     private readonly RequestInfoHandler requestHandler;
+    private readonly IMcpToolHandler mcpToolHandler;
     private readonly IAgentCatalogAccessor catalogAccessor;
     private readonly ILoggerFactory loggerFactory;
     private readonly ILogger<WorkflowRunner> logger;
@@ -18,12 +19,14 @@ public sealed class WorkflowRunner
         AgentCatalog catalog,
         IHostFunctionRegistry functions,
         RequestInfoHandler requestHandler,
+        IMcpToolHandler mcpToolHandler,
         IAgentCatalogAccessor catalogAccessor,
         ILoggerFactory loggerFactory)
     {
         this.catalog = catalog;
         this.functions = functions;
         this.requestHandler = requestHandler;
+        this.mcpToolHandler = mcpToolHandler;
         this.catalogAccessor = catalogAccessor;
         this.loggerFactory = loggerFactory;
         this.logger = loggerFactory.CreateLogger<WorkflowRunner>();
@@ -47,6 +50,9 @@ public sealed class WorkflowRunner
         var options = new DeclarativeWorkflowOptions(new OllamaResponseAgentProvider(catalogResult.Agents))
         {
             LoggerFactory = this.loggerFactory,
+            // Without this, the InvokeMcpTool YAML action fails with "no handler configured" —
+            // it is unrelated to Mcp.McpClientPool (see IMcpToolHandler DI registration in Program.cs).
+            McpToolHandler = this.mcpToolHandler,
         };
 
         using var reader = new StreamReader(yamlPath);

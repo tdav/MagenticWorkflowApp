@@ -3,6 +3,9 @@ using AiAgetnsWorkflowV2.Ai;
 using AiAgetnsWorkflowV2.Configuration;
 using AiAgetnsWorkflowV2.Declarative;
 using AiAgetnsWorkflowV2.Declarative.Functions;
+using AiAgetnsWorkflowV2.Plugins;
+using Microsoft.Agents.AI.Workflows.Declarative;
+using Microsoft.Agents.AI.Workflows.Declarative.Mcp;
 using Microsoft.Extensions.AI;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
@@ -78,6 +81,8 @@ public static class Program
             builder.AddSerilog(dispose: true);
         });
         services.Configure<OllamaOptions>(configuration.GetSection(OllamaOptions.SectionName));
+        services.Configure<SerperConfiguration>(configuration.GetSection("Serper"));
+        services.AddHttpClient("serper");
 
         services.AddSingleton<ContextBudgetConfiguration>(sp =>
             sp.GetRequiredService<IConfiguration>().GetSection("ContextBudget")
@@ -94,7 +99,18 @@ public static class Program
         services.AddSingleton<AIFunction>(sp => sp.GetRequiredService<ConcurrentFunction>().AsAIFunction());
         services.AddSingleton<MagenticFunction>();
         services.AddSingleton<AIFunction>(sp => sp.GetRequiredService<MagenticFunction>().AsAIFunction());
+        services.AddSingleton<TimePlugin>();
+        services.AddSingleton<AIFunction>(sp => sp.GetRequiredService<TimePlugin>().AsAIFunction());
+        services.AddSingleton<WeatherPlugin>();
+        services.AddSingleton<AIFunction>(sp => sp.GetRequiredService<WeatherPlugin>().AsAIFunction());
+        services.AddSingleton<SerperSearchPlugin>();
+        services.AddSingleton<AIFunction>(sp => sp.GetRequiredService<SerperSearchPlugin>().AsAIFunction());
         services.AddSingleton<IHostFunctionRegistry, HostFunctionRegistry>();
+
+        // Backs the InvokeMcpTool YAML action (server referenced by URL at the call site); unrelated
+        // to Mcp.McpClientPool, which is a name-keyed registry for host-configured servers and is not
+        // wired into DI yet — no current agent/workflow consumes it (see task-9-report.md).
+        services.AddSingleton<IMcpToolHandler>(_ => new DefaultMcpToolHandler(httpClientProvider: null));
 
         services.AddSingleton<WorkflowRunner>();
     }
