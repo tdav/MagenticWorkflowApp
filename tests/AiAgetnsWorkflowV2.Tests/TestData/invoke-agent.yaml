@@ -1,0 +1,10 @@
+kind: Workflow
+beginDialog:
+  kind: OnConversationStart
+  id: invoke_agent_test
+  actions:
+    - kind: InvokeAzureAgent
+      id: call_echo
+      conversationId: =System.ConversationId
+      agent:
+        name: EchoAgent

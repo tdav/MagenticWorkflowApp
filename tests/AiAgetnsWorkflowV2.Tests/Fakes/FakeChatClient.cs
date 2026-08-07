@@ -16,6 +16,13 @@ public sealed class FakeChatClient : IChatClient
     /// <summary>Canned assistant reply text.</summary>
     public string ResponseText { get; set; } = "ok";
 
+    /// <summary>
+    /// When set, <see cref="GetStreamingResponseAsync"/> yields these updates instead of an empty
+    /// stream. Optional and defaults to null so every existing caller keeps today's (empty-stream)
+    /// behaviour unchanged.
+    /// </summary>
+    public IReadOnlyList<ChatResponseUpdate>? StreamingUpdates { get; set; }
+
     /// <summary>Returned by <see cref="GetService"/> when a caller asks for <see cref="ChatClientMetadata"/>.</summary>
     public ChatClientMetadata? Metadata { get; set; }
 
@@ -38,7 +45,7 @@ public sealed class FakeChatClient : IChatClient
     {
         LastMessages = messages;
         LastOptions = options;
-        return EmptyAsync();
+        return this.StreamingUpdates is { } updates ? ToAsync(updates) : EmptyAsync();
     }
 
     private static async IAsyncEnumerable<ChatResponseUpdate> EmptyAsync(
@@ -46,6 +53,17 @@ public sealed class FakeChatClient : IChatClient
     {
         await Task.CompletedTask;
         yield break;
+    }
+
+    private static async IAsyncEnumerable<ChatResponseUpdate> ToAsync(
+        IReadOnlyList<ChatResponseUpdate> updates,
+        [EnumeratorCancellation] CancellationToken cancellationToken = default)
+    {
+        await Task.CompletedTask;
+        foreach (var update in updates)
+        {
+            yield return update;
+        }
     }
 
     public object? GetService(Type serviceType, object? serviceKey = null) =>

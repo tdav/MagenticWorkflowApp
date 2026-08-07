@@ -12,6 +12,9 @@ using Microsoft.Extensions.AI;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
+using OpenTelemetry.Metrics;
+using OpenTelemetry.Resources;
+using OpenTelemetry.Trace;
 using Serilog;
 
 namespace AiAgetnsWorkflowV2;
@@ -77,6 +80,20 @@ public static class Program
     public static void ConfigureServices(IServiceCollection services, IConfiguration configuration)
     {
         services.AddSingleton(configuration);
+
+        // Source/meter name must match AgentActivityLogger's ActivitySource/Meter
+        // ("AiAgetnsWorkflowV2.Agents") exactly — a mismatch here is a silent telemetry loss,
+        // spans/measurements just never reach the console exporter.
+        services.AddOpenTelemetry()
+            .ConfigureResource(r => r.AddService(
+                configuration["OpenTelemetry:ServiceName"] ?? "AiAgetnsWorkflowV2"))
+            .WithTracing(t => t
+                .AddSource("AiAgetnsWorkflowV2.Agents")
+                .AddConsoleExporter())
+            .WithMetrics(m => m
+                .AddMeter("AiAgetnsWorkflowV2.Agents")
+                .AddConsoleExporter());
+
         services.AddLogging(builder =>
         {
             builder.ClearProviders();

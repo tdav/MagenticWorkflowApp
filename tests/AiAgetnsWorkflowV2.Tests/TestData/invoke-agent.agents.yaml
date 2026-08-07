@@ -1,0 +1,6 @@
+expectedExecutorCount: 6
+agents:
+  - name: EchoAgent
+    description: Streams a canned reply for the WorkflowRunner chunk-routing regression test.
+    instructions: |
+      Echo whatever you receive.

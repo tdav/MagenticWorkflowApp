@@ -5,6 +5,7 @@ using AiAgetnsWorkflowV2.Observability;
 using AiAgetnsWorkflowV2.Tests.Fakes;
 using FluentAssertions;
 using Microsoft.Agents.AI.Workflows.Declarative.Mcp;
+using Microsoft.Extensions.AI;
 using Microsoft.Extensions.Logging.Abstractions;
 using NSubstitute;
 
@@ -19,10 +20,13 @@ public class WorkflowRunnerTests
     // ExpectedExecutorCount from the matching sidecar (two-say.agents.yaml /
     // garbage-root.agents.yaml / no-count.agents.yaml) via the same yamlPath ->
     // ".agents.yaml" convention used in production.
-    static WorkflowRunner CreateRunner(IAgentActivityLogger? activityLogger = null)
+    static WorkflowRunner CreateRunner(
+        IAgentActivityLogger? activityLogger = null,
+        IReadOnlyList<ChatResponseUpdate>? streamingUpdates = null)
     {
         var loggerFactory = NullLoggerFactory.Instance;
-        var catalog = new AgentCatalog(new StubChatClientFactory(), loggerFactory, Substitute.For<IMcpClientPool>());
+        var catalog = new AgentCatalog(
+            new StubChatClientFactory(streamingUpdates: streamingUpdates), loggerFactory, Substitute.For<IMcpClientPool>());
         var functions = new EmptyHostFunctionRegistry();
         var requestHandler = new RequestInfoHandler(NullLogger<RequestInfoHandler>.Instance);
         var mcpToolHandler = new DefaultMcpToolHandler(httpClientProvider: null);
@@ -81,5 +85,23 @@ public class WorkflowRunnerTests
         outputs.Should().HaveCount(2);
         outputs.Should().Contain(c => c.Arg1 == "First");
         outputs.Should().Contain(c => c.Arg1 == "Second");
+    }
+
+    [Test]
+    public async Task RunAsync_routes_agent_streaming_chunks_through_OnChunk_not_OnWorkflowOutput()
+    {
+        // AgentResponseUpdateEvent/AgentResponseEvent both derive from WorkflowOutputEvent, so the
+        // switch in WorkflowRunner.RunAsync must match them BEFORE the generic WorkflowOutputEvent
+        // case, or every streamed chunk is silently swallowed into lastOutput instead of reaching
+        // the activity logger. invoke-agent.yaml exercises a real InvokeAzureAgent action; the
+        // agent (EchoAgent, backed by FakeChatClient via StubChatClientFactory) streams a non-empty
+        // canned reply, so this test only goes green if OnChunk actually fires.
+        var updates = new[] { new ChatResponseUpdate(ChatRole.Assistant, "Hello from EchoAgent") };
+        var activityLogger = new RecordingActivityLogger();
+        var runner = CreateRunner(activityLogger, streamingUpdates: updates);
+
+        await runner.RunAsync(DataPath("invoke-agent.yaml"), "hi", CancellationToken.None);
+
+        activityLogger.Calls.Should().Contain(c => c.Method == "OnChunk" && c.Arg2 == "Hello from EchoAgent");
     }
 }
