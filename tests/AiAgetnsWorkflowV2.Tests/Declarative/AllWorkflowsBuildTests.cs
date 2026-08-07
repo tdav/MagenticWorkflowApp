@@ -18,8 +18,12 @@ namespace AiAgetnsWorkflowV2.Tests.Declarative;
 /// ignores unrecognised YAML keys below the root instead of throwing — a malformed file collapses
 /// into a degenerate one- or two-executor graph and looks exactly like success. This test builds
 /// every one of the eleven shipped workflows and checks the resulting graph has both the declared
-/// shape (executor count) AND every declared action id — see YamlActionIds' remarks for why the
-/// id check is the load-bearing one and the count alone is not.
+/// shape (executor count) and every declared action id. Both checks read off the same "has kind
+/// AND id" predicate the engine itself uses to recognise an action (see YamlActionIds' remarks),
+/// so they share a blind spot: an action whose "kind" is corrupted vanishes from the graph and
+/// from the declared-id set at the same time, and if a duplicate elsewhere happens to keep the
+/// total count unchanged, neither check notices. See the inline comment below for what each check
+/// does catch on its own.
 ///
 /// What this test does NOT catch: condition correctness. Power Fx's "in" operator takes the
 /// needle on its LEFT, so a reversed "X in Y" comparison parses fine, the graph builds with the
@@ -37,7 +41,7 @@ public class AllWorkflowsBuildTests
     private const string McpFsRootEnvVar = "MCP_FS_ROOT";
 
     [Test]
-    [NotInParallel] // sets the process-wide MCP_FS_ROOT env var used by two of the eleven cases
+    [NotInParallel("mcp-fs-root")] // sets the process-wide MCP_FS_ROOT env var used by two of the eleven cases
     [Arguments("workflow-sequential.yaml")]
     [Arguments("workflow-with-plugins.yaml")]
     [Arguments("workflow-with-mcp.yaml")]
@@ -99,9 +103,16 @@ public class AllWorkflowsBuildTests
 
             executorIds.Should().HaveCount(catalogResult.ExpectedExecutorCount);
 
-            // The count alone is circular if someone derives it from a broken build, so also assert
-            // that every action id written in the YAML actually became an executor. A silently
-            // swallowed action disappears from this set while the total may still look plausible.
+            // The count check catches a wrong total (an action missing or an extra one present)
+            // but not which id moved. The loop below catches a different failure mode: an action
+            // with a valid "kind" and "id" that, for some reason other than an unrecognised
+            // "kind", produced no executor (e.g. an id collision or a builder bug). Both checks
+            // are still built on the same "has kind AND id" predicate the engine uses to recognise
+            // an action in the first place (see YamlActionIds' remarks), so a corrupted "kind" is
+            // invisible to both at once — it drops the node from the graph and from
+            // YamlActionIds.Extract's output in the same step. Confirmed by mutation testing: a
+            // corrupted "kind" paired with an unrelated duplicate action keeps the count correct
+            // and leaves this loop with nothing to complain about.
             var declaredIds = YamlActionIds.Extract(yamlPath);
             declaredIds.Should().NotBeEmpty($"{fileName} must declare at least one action id");
             foreach (var declaredId in declaredIds)
