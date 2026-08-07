@@ -61,7 +61,15 @@ public sealed class AgentCatalog
         // before this feature, and every file with no MCP-backed agent) skip pool registration
         // entirely and keep working exactly as before.
         var declaredServers = sidecar.McpServers ?? [];
-        var declaredServerNames = declaredServers.Select(s => s.Name).ToHashSet(StringComparer.Ordinal);
+        var declaredServerNames = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var server in declaredServers)
+        {
+            if (!declaredServerNames.Add(server.Name))
+            {
+                throw new WorkflowValidationException(
+                    $"Duplicate MCP server name '{server.Name}' in {sidecarPath}.");
+            }
+        }
         if (declaredServers.Count > 0)
         {
             // Substitution happens once, here, before the pool ever sees the config — a stdio
@@ -152,12 +160,22 @@ public sealed class AgentCatalog
             ? model[..^6]
             : model;
 
-    /// <summary>Resolves ${VAR} placeholders in-place across every field a stdio/http transport reads.</summary>
+    /// <summary>
+    /// Resolves ${VAR} placeholders in-place in Command, Args, Env, Url, and Headers — every
+    /// field a stdio/http transport reads. Env keys are left untouched: they are literal
+    /// variable names the sidecar author chose for the child process, not values sourced from
+    /// this process's environment, so only the dictionary values are substituted (matching how
+    /// Headers is handled below).
+    /// </summary>
     private static void ApplyEnvVarSubstitution(McpServerConfiguration server)
     {
         server.Command = server.Command is null ? null : EnvVarSubstitution.Apply(server.Command);
         server.Args = server.Args.Select(EnvVarSubstitution.Apply).ToList();
         server.Url = server.Url is null ? null : EnvVarSubstitution.Apply(server.Url);
+        if (server.Env.Count > 0)
+        {
+            server.Env = server.Env.ToDictionary(kv => kv.Key, kv => EnvVarSubstitution.Apply(kv.Value));
+        }
         if (server.Headers.Count > 0)
         {
             server.Headers = server.Headers.ToDictionary(kv => kv.Key, kv => EnvVarSubstitution.Apply(kv.Value));

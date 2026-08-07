@@ -1,0 +1,14 @@
+expectedExecutorCount: 2
+mcpServers:
+  - name: filesystem
+    transport: stdio
+    command: npx
+    args: ["-y", "@modelcontextprotocol/server-filesystem"]
+    env:
+      API_TOKEN: ${AIAGENTS_TEST_MCP_ROOT_MISSING_XYZ}
+agents:
+  - name: FsAgent
+    description: Server env references an env var that is never set.
+    instructions: |
+      List the files in the data directory.
+    mcpServers: [filesystem]
