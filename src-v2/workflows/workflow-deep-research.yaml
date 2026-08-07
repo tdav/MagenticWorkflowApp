@@ -1,4 +1,4 @@
-kind: Workflow
+﻿kind: Workflow
 beginDialog:
   kind: OnConversationStart
   id: workflow_deep_research
@@ -6,7 +6,7 @@ beginDialog:
     - kind: SetTextVariable
       id: init_task
       variable: Local.Task
-      value: Влияние агентных AI-систем на разработку программного обеспечения в 2025 году
+      value: Влияние агентных AI-систем на разработку программного обеспечения в 2026 году
 
     - kind: InvokeFunctionTool
       id: run_deep_research

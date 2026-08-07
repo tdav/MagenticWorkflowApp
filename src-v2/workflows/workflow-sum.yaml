@@ -1,4 +1,4 @@
-kind: Workflow
+﻿kind: Workflow
 beginDialog:
   kind: OnConversationStart
   id: workflow_sum
@@ -17,7 +17,7 @@ beginDialog:
         participantAgents: CounterAgent,SummerAgent
         task: =Local.Task
         maxRounds: 30
-        maxStalls: 3
+        maxStalls: 4
         maxResets: 1
         requirePlanSignoff: false
       output:
