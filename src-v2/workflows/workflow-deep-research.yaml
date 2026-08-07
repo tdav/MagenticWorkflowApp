@@ -1,0 +1,23 @@
+kind: Workflow
+beginDialog:
+  kind: OnConversationStart
+  id: workflow_deep_research
+  actions:
+    - kind: SetTextVariable
+      id: init_task
+      variable: Local.Task
+      value: Влияние агентных AI-систем на разработку программного обеспечения в 2025 году
+
+    - kind: InvokeFunctionTool
+      id: run_deep_research
+      functionName: RunDeepResearch
+      requireApproval: false
+      arguments:
+        topic: =Local.Task
+      output:
+        result: Local.ResearchOut
+        autoSend: false
+
+    - kind: SendActivity
+      id: say_research
+      activity: "{Local.ResearchOut}"

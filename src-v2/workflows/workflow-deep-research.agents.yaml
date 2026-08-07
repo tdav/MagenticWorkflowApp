@@ -1,0 +1,41 @@
+# expectedExecutorCount = 7: root(+2) + SetTextVariable(1) + InvokeFunctionTool(3)
+# + SendActivity(1) = 2 + 1 + 3 + 1 = 7.
+#
+# workflow-deep-research.yaml has no InvokeAzureAgent action and RunDeepResearch never consults
+# IAgentCatalogAccessor (unlike RunConcurrentAgents/RunMagentic — see workflow-concurrent.agents.yaml)
+# — DeepResearchOrchestrator builds all five pipeline roles itself, straight from a *different*
+# sidecar: workflows/deep-research.pipeline.yaml (DeepResearchFunction.DefaultConfigPath, a fixed
+# path independent of which *.yaml graph calls RunDeepResearch). That file is this workflow's real,
+# functionally-used sidecar and is where V1's five roles (Clarifier/Planner/Researcher/Critic/
+# Synthesizer) and pipeline parameters (maxResearchIterations/chatReducerWindow/
+# maxParallelResearchers/maxClarifierTurns/sessionsDir/reportsDir) were ported to, verbatim, from
+# src/workflow-deep-research.json.
+#
+# The five roles are declared again below, in the standard agents: list shape (name/description/
+# instructions — no plugins, no model, matching the pipeline sidecar's own choices for the same
+# reasons documented there) purely because AgentCatalog.LoadAsync throws WorkflowValidationException
+# on an empty agents: list, and this file must still satisfy that guard to be a valid
+# "workflow-deep-research.agents.yaml" for WorkflowRunner's naming convention and the
+# AllWorkflowsBuildTests structural check (Task 18). These five entries are never referenced by name
+# anywhere in workflow-deep-research.yaml or in DeepResearchOrchestrator — they exist only so this
+# file documents the pipeline next to its graph and passes AgentCatalog's non-empty check; they are
+# not the source of truth (workflows/deep-research.pipeline.yaml is) and are never built into a live
+# AIAgent that actually runs — AgentCatalog.LoadAsync does construct AIAgent objects for them (like
+# any other sidecar entry), but nothing ever looks them up afterwards.
+expectedExecutorCount: 7
+agents:
+  - name: Clarifier
+    description: "Уточняет тему исследования через диалог с пользователем; опционально использует Google для предварительного контекста."
+    instructions: "Ты — Clarifier. Все диалоги с пользователем строго на русском языке. Получаешь сырое описание темы от пользователя. Сначала ОДИН раз вызови инструмент google_search по теме, чтобы получить актуальный контекст из интернета (terminology, recent events, известные перспективы). Затем задавай пользователю по 1 короткому уточняющему вопросу за ход — про scope, временные рамки, аудиторию или глубину. Максимум 3 вопроса. Когда тема ясна — выведи РОВНО одну строку формата 'READY: <уточнённая формулировка>'. Не задавай несколько вопросов в одном сообщении."
+  - name: Planner
+    description: "Разбивает уточнённую тему на конкретные подвопросы для исследования. Для уточнения использовать интернет и попрасить агента Researcher"
+    instructions: "Ты — Planner. Получаешь уточнённую тему. Сгенерируй 3-6 конкретных подвопросов для веб-исследования. Верни ТОЛЬКО строгий JSON-массив без markdown-обёртки и комментариев в формате [{\"subQuestion\": \"...\", \"searchHints\": [\"...\"]}]. searchHints — это 1-3 коротких поисковых запроса."
+  - name: Researcher
+    description: "Собирает источники и факты по конкретному подвопросу через Serper (Google Search)."
+    instructions: "Ты — Researcher. Получаешь один SUB_QUESTION и подсказки. Используй инструмент google_search 1-3 раза, чтобы собрать релевантные источники. Затем верни ТОЛЬКО строгий JSON-объект без markdown-обёртки в формате {\"summary\": \"3-6 предложений по сути\", \"sources\": [{\"title\": \"...\", \"url\": \"...\", \"snippet\": \"короткая цитата\"}]}."
+  - name: Critic
+    description: "Оценивает покрытие исследования и формулирует gap-анализ."
+    instructions: "Ты — Critic. Получаешь массив FINDINGS. Оцени покрытие темы по шкале 0-10. Если оценка >= 8 — ответь РОВНО строкой 'OK'. Иначе верни ТОЛЬКО строгий JSON-массив [{\"subQuestion\": \"...\", \"searchHints\": [\"...\"]}] описывающий пробелы, которые надо закрыть в следующей итерации."
+  - name: Synthesizer
+    description: "Синтезирует финальный markdown-отчёт по исследованию."
+    instructions: "Ты — Synthesizer. Получаешь TOPIC, FINDINGS и опционально CRITIC_REPORT. Сгенерируй финальный markdown-отчёт со структурой: # Заголовок; ## Введение; ## Раздел на каждый подвопрос со встроенными цитатами вида [n]; ## Выводы; ## Sources — нумерованный список уникальных URL. Не выдумывай факты вне FINDINGS."

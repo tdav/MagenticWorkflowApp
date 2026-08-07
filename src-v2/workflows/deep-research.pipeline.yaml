@@ -1,30 +1,41 @@
 # Pipeline + role configuration for DeepResearchFunction ("RunDeepResearch" host function).
-# Ported from src/workflow-deep-research.json (V1's "deepResearch" JSON section), translated to
-# YAML and to the AgentDefinition shape (name/description/instructions/temperature/maxOutputTokens)
-# instead of V1's AgentConfiguration (plugins/tools resolved dynamically). Clarifier and Researcher
-# always get the google_search tool directly (see DeepResearchOrchestrator) — no "plugins" field
-# needed here.
+# Ported verbatim from src/workflow-deep-research.json (V1's "deepResearch" JSON section) —
+# Task 17 of docs/superpowers/plans/2026-08-06-aiagetnsworkflow-v2.md — translated to YAML and to
+# the AgentDefinition shape (name/description/instructions/temperature/maxOutputTokens) instead of
+# V1's AgentConfiguration (plugins/tools resolved dynamically). V1's per-role "modelId" is dropped
+# per the conversion rule (every agent shares the one configured Ollama chat client; a per-role
+# override has no effect — see AgentCatalog.LoadAsync's own model-mismatch warning for the same
+# reasoning). Clarifier and Researcher always get the google_search tool directly
+# (DeepResearchOrchestrator.RunAsync builds `searchTools` and passes it straight into BuildAgent for
+# those two roles) — no "plugins" field needed here; V1's "plugins": ["SerperSearchPlugin"] has no
+# V2 equivalent to declare, it's simply hardcoded host-side instead of being sidecar-driven.
+#
+# sessionsDir/reportsDir are copied verbatim from V1 ("./sessions", "./reports") and are resolved
+# relative to the process's current working directory by Directory.CreateDirectory (not relative to
+# AppContext.BaseDirectory the way this file itself is located) — running via `dotnet run --project
+# src-v2` (repo root as CWD) writes to <repo-root>/sessions and <repo-root>/reports; running the
+# built exe directly from bin/.../net10.0 writes there instead. Same ambiguity existed in V1.
 
-maxResearchIterations: 3
+maxResearchIterations: 100
 chatReducerWindow: 10
-maxParallelResearchers: 4
-maxClarifierTurns: 5
+maxParallelResearchers: 10
+maxClarifierTurns: 10
 sessionsDir: ./sessions
 reportsDir: ./reports
 
 clarifier:
   name: Clarifier
-  description: "Уточняет тему исследования через диалог с пользователем; опционально использует google_search для предварительного контекста."
+  description: "Уточняет тему исследования через диалог с пользователем; опционально использует Google для предварительного контекста."
   instructions: "Ты — Clarifier. Все диалоги с пользователем строго на русском языке. Получаешь сырое описание темы от пользователя. Сначала ОДИН раз вызови инструмент google_search по теме, чтобы получить актуальный контекст из интернета (terminology, recent events, известные перспективы). Затем задавай пользователю по 1 короткому уточняющему вопросу за ход — про scope, временные рамки, аудиторию или глубину. Максимум 3 вопроса. Когда тема ясна — выведи РОВНО одну строку формата 'READY: <уточнённая формулировка>'. Не задавай несколько вопросов в одном сообщении."
 
 planner:
   name: Planner
-  description: "Разбивает уточнённую тему на конкретные подвопросы для исследования."
+  description: "Разбивает уточнённую тему на конкретные подвопросы для исследования. Для уточнения использовать интернет и попрасить агента Researcher"
   instructions: "Ты — Planner. Получаешь уточнённую тему. Сгенерируй 3-6 конкретных подвопросов для веб-исследования. Верни ТОЛЬКО строгий JSON-массив без markdown-обёртки и комментариев в формате [{\"subQuestion\": \"...\", \"searchHints\": [\"...\"]}]. searchHints — это 1-3 коротких поисковых запроса."
 
 researcher:
   name: Researcher
-  description: "Собирает источники и факты по конкретному подвопросу через google_search."
+  description: "Собирает источники и факты по конкретному подвопросу через Serper (Google Search)."
   instructions: "Ты — Researcher. Получаешь один SUB_QUESTION и подсказки. Используй инструмент google_search 1-3 раза, чтобы собрать релевантные источники. Затем верни ТОЛЬКО строгий JSON-объект без markdown-обёртки в формате {\"summary\": \"3-6 предложений по сути\", \"sources\": [{\"title\": \"...\", \"url\": \"...\", \"snippet\": \"короткая цитата\"}]}."
 
 critic:
