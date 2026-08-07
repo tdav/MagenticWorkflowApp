@@ -4,6 +4,7 @@ using AiAgetnsWorkflowV2.Configuration;
 using AiAgetnsWorkflowV2.Declarative;
 using AiAgetnsWorkflowV2.Declarative.Functions;
 using AiAgetnsWorkflowV2.Mcp;
+using AiAgetnsWorkflowV2.Observability;
 using AiAgetnsWorkflowV2.Plugins;
 using Microsoft.Agents.AI.Workflows.Declarative;
 using Microsoft.Agents.AI.Workflows.Declarative.Mcp;
@@ -98,6 +99,12 @@ public static class Program
         services.AddSingleton<IMcpClientPool, McpClientPool>();
         services.AddSingleton<AgentCatalog>();
         services.AddSingleton<RequestInfoHandler>();
+
+        // Renders the engine's agent-turn/output events to the console (chunk buffering, two display
+        // modes, ActivitySource "AiAgetnsWorkflowV2.Agents" spans, agent.turns.completed/duration
+        // meters) instead of WorkflowRunner writing to Console directly.
+        services.AddSingleton<IConsoleWriter, DefaultConsoleWriter>();
+        services.AddSingleton<IAgentActivityLogger, AgentActivityLogger>();
 
         // Host functions bridged into InvokeFunctionTool: each one is registered as an AIFunction
         // and HostFunctionRegistry collects them (IEnumerable<AIFunction>) into a name lookup.

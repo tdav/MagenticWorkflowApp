@@ -1,6 +1,7 @@
 using AiAgetnsWorkflowV2.Ai;
 using AiAgetnsWorkflowV2.Declarative;
 using AiAgetnsWorkflowV2.Mcp;
+using AiAgetnsWorkflowV2.Observability;
 using AiAgetnsWorkflowV2.Tests.Fakes;
 using FluentAssertions;
 using Microsoft.Agents.AI.Workflows.Declarative.Mcp;
@@ -18,7 +19,7 @@ public class WorkflowRunnerTests
     // ExpectedExecutorCount from the matching sidecar (two-say.agents.yaml /
     // garbage-root.agents.yaml / no-count.agents.yaml) via the same yamlPath ->
     // ".agents.yaml" convention used in production.
-    static WorkflowRunner CreateRunner()
+    static WorkflowRunner CreateRunner(IAgentActivityLogger? activityLogger = null)
     {
         var loggerFactory = NullLoggerFactory.Instance;
         var catalog = new AgentCatalog(new StubChatClientFactory(), loggerFactory, Substitute.For<IMcpClientPool>());
@@ -27,7 +28,9 @@ public class WorkflowRunnerTests
         var mcpToolHandler = new DefaultMcpToolHandler(httpClientProvider: null);
         var catalogAccessor = new AgentCatalogAccessor();
 
-        return new WorkflowRunner(catalog, functions, requestHandler, mcpToolHandler, catalogAccessor, loggerFactory);
+        return new WorkflowRunner(
+            catalog, functions, requestHandler, mcpToolHandler, catalogAccessor,
+            activityLogger ?? new RecordingActivityLogger(), loggerFactory);
     }
 
     [Test]
@@ -59,5 +62,24 @@ public class WorkflowRunnerTests
 
         await act.Should().ThrowAsync<WorkflowSchemaException>()
                  .WithMessage("*expectedExecutorCount*");
+    }
+
+    [Test]
+    public async Task RunAsync_routes_SendActivity_text_through_the_activity_logger()
+    {
+        // two-say.yaml is two SendActivity actions and no agent invocation (see its .agents.yaml) —
+        // it exercises the MessageActivityEvent -> OnWorkflowOutput mapping without depending on
+        // FakeChatClient's (empty) streaming behaviour. This is the regression guard for Task 10:
+        // WorkflowRunner must no longer Console.Write SendActivity text directly.
+        var activityLogger = new RecordingActivityLogger();
+        var runner = CreateRunner(activityLogger);
+
+        await runner.RunAsync(DataPath("two-say.yaml"), "hi", CancellationToken.None);
+
+        activityLogger.Calls.Should().Contain(c => c.Method == "SetWorkflowMode" && c.Arg1 == "Sequential");
+        var outputs = activityLogger.Calls.Where(c => c.Method == "OnWorkflowOutput").ToList();
+        outputs.Should().HaveCount(2);
+        outputs.Should().Contain(c => c.Arg1 == "First");
+        outputs.Should().Contain(c => c.Arg1 == "Second");
     }
 }

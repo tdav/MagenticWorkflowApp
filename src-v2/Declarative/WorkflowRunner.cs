@@ -1,6 +1,8 @@
 using AiAgetnsWorkflowV2.Ai;
+using AiAgetnsWorkflowV2.Observability;
 using Microsoft.Agents.AI.Workflows;
 using Microsoft.Agents.AI.Workflows.Declarative;
+using Microsoft.Extensions.AI;
 using Microsoft.Extensions.Logging;
 
 namespace AiAgetnsWorkflowV2.Declarative;
@@ -12,6 +14,7 @@ public sealed class WorkflowRunner
     private readonly RequestInfoHandler requestHandler;
     private readonly IMcpToolHandler mcpToolHandler;
     private readonly IAgentCatalogAccessor catalogAccessor;
+    private readonly IAgentActivityLogger activityLogger;
     private readonly ILoggerFactory loggerFactory;
     private readonly ILogger<WorkflowRunner> logger;
 
@@ -21,6 +24,7 @@ public sealed class WorkflowRunner
         RequestInfoHandler requestHandler,
         IMcpToolHandler mcpToolHandler,
         IAgentCatalogAccessor catalogAccessor,
+        IAgentActivityLogger activityLogger,
         ILoggerFactory loggerFactory)
     {
         this.catalog = catalog;
@@ -28,6 +32,7 @@ public sealed class WorkflowRunner
         this.requestHandler = requestHandler;
         this.mcpToolHandler = mcpToolHandler;
         this.catalogAccessor = catalogAccessor;
+        this.activityLogger = activityLogger;
         this.loggerFactory = loggerFactory;
         this.logger = loggerFactory.CreateLogger<WorkflowRunner>();
     }
@@ -62,19 +67,60 @@ public sealed class WorkflowRunner
 
         var run = await InProcessExecution.RunStreamingAsync(workflow, input).ConfigureAwait(false);
 
+        // The declarative engine drives one action after another along the YAML graph's edges — there
+        // is no top-level construct that puts two agents "in flight" at once (fan-out concurrency runs
+        // inside ConcurrentFunction/MagenticFunction's own nested event loop, invisible to this one).
+        // Concurrent-mode rendering therefore never applies here.
+        this.activityLogger.SetWorkflowMode(WorkflowDisplayMode.Sequential);
+
         var lastOutput = string.Empty;
         await foreach (var evt in run.WatchStreamAsync().ConfigureAwait(false))
         {
             switch (evt)
             {
                 // AgentResponseUpdateEvent derives from WorkflowOutputEvent — it must be matched first,
-                // otherwise the output branch swallows every streaming chunk.
+                // otherwise the output branch swallows every streaming chunk. OnChunk lazily opens the
+                // turn (span + banner) on its first call, so no separate OnTurnStarted call is needed.
                 case AgentResponseUpdateEvent update:
-                    Console.Write(update.Update.Text);
+                    this.activityLogger.OnChunk(
+                        update.Update?.AuthorName ?? update.ExecutorId ?? "?",
+                        update.Update?.Text ?? string.Empty);
                     break;
 
+                // AgentResponseEvent also derives from WorkflowOutputEvent and must precede the generic
+                // case below for the same reason. It carries the turn's aggregated text and closes out
+                // the span/metrics OnChunk opened; any FunctionCallContent in the response messages is
+                // reported the same way MagenticWorkflowApp.Services.Executors.AgentTeamBuilder (V1) did
+                // — same nullable shape (Response and Response.Messages are both nullable on this SDK
+                // version), so the null-conditional chain mirrors that file exactly.
+                case AgentResponseEvent response:
+                    var agentName = response.ExecutorId ?? "?";
+                    this.activityLogger.OnTurnCompleted(agentName, response.Response?.Text);
+                    if (response.Response?.Messages is { } messages)
+                    {
+                        foreach (var message in messages)
+                        {
+                            foreach (var call in message.Contents.OfType<FunctionCallContent>())
+                            {
+                                this.activityLogger.OnToolCall(
+                                    agentName,
+                                    call.Name,
+                                    call.Arguments is null ? null : System.Text.Json.JsonSerializer.Serialize(call.Arguments));
+                            }
+                        }
+                    }
+
+                    break;
+
+                // MessageActivityEvent carries a SendActivity action's text — by the YAML conversion
+                // rules (docs/superpowers/plans/.../Tasks 11-17) that action is always the last one in
+                // a chain, so it plays the exact role V1's WorkflowOutputEvent → OnWorkflowOutput did:
+                // the human-facing result banner. The generic WorkflowOutputEvent case below deliberately
+                // does NOT also call OnWorkflowOutput — it fires once per action's output across the
+                // whole graph, not just the final one, and would print a "FINAL RESULT" banner for
+                // every intermediate step.
                 case MessageActivityEvent activity:
-                    Console.WriteLine(activity.Data);
+                    this.activityLogger.OnWorkflowOutput(activity.Data?.ToString() ?? string.Empty);
                     break;
 
                 case RequestInfoEvent request:
@@ -88,17 +134,21 @@ public sealed class WorkflowRunner
                     break;
 
                 case ExecutorFailedEvent failed:
-                    this.logger.LogError("Executor {ExecutorId} failed: {Data}", failed.ExecutorId, failed.Data);
+                    this.activityLogger.OnExecutorFailed(
+                        failed.ExecutorId ?? "?",
+                        failed.Data as Exception ?? new InvalidOperationException(
+                            $"Executor '{failed.ExecutorId}' failed. Data: {failed.Data}"));
                     break;
 
                 case WorkflowErrorEvent error:
                     // Exception is nullable by contract. `throw error.Exception` would compile
                     // to `throw null` and surface a bare NullReferenceException exactly where
                     // the user needs to learn why the workflow died.
-                    this.logger.LogError(error.Exception, "Workflow failed: {Data}", error.Data);
-                    throw error.Exception
+                    var workflowException = error.Exception
                         ?? new InvalidOperationException(
                             $"Workflow failed with no exception attached. Event data: {error.Data}");
+                    this.activityLogger.OnWorkflowError(workflowException);
+                    throw workflowException;
             }
         }
 
