@@ -1,0 +1,59 @@
+# expectedExecutorCount = 49: root(+2) + SetTextVariable(1) + InvokeAzureAgent(analyzer)(4)
+# + InvokeAzureAgent(classifier)(4) + ConditionGroup(route_ticket) + InvokeAzureAgent(response_generator)(4)
+# + SendActivity(1).
+#
+# ConditionGroup cost -- measured experimentally for this task (first file to use it; see
+# task-13-report.md for the three build probes this table comes from):
+#   group base:                 2   (<id>, <id>_Post)
+#   each condition, non-last:   4 fixed (<cid>, <cid>_Post, <cid>Actions, <cid>Actions_Post) + cost of its nested actions
+#   the LAST condition,
+#     only when elseActions is
+#     present:                  +1 extra (<cid>_Restart) on top of the 4 fixed nodes above
+#   elseActions block,
+#     only when present:        2 fixed (<id>ElseActions, <id>ElseActions_Post) + cost of its nested actions
+# route_ticket = group(2) + c_technical(4 fixed + 1 InvokeAzureAgent(4) = 8, non-last)
+#              + c_billing(4 fixed + 4 = 8, non-last)
+#              + c_general(4 fixed + 1 _Restart + 4 = 9, last condition, elseActions present)
+#              + elseActions(2 fixed + 1 InvokeAzureAgent(4) = 6)
+#              = 2 + 8 + 8 + 9 + 6 = 33.
+# Total = 2(root) + 1 + 4 + 4 + 33 + 4 + 1 = 49. Confirmed by building this file: ReflectExecutors().Count == 49.
+#
+# Routing decision: this replaces V1's dead selectionFunction "classify_ticket_type" (never
+# registered in DI; SelectionFunctionRegistry.Resolve silently fell back to the built-in
+# "keywordMatch") with keywordMatch's ACTUAL behavior, not the unregistered function's advertised
+# one. src/Services/KeywordSelectionFunction.cs.SelectTarget checks, in orchestration.conditionalEdges
+# toOptions order (TechnicalSupportAgent, BillingSupportAgent, GeneralInquiryAgent), whether the
+# classifier's reply text contains each target's derived stem ("technical", "billing", "general")
+# -- first match wins, hence c_technical/c_billing/c_general are evaluated in that same order below.
+# When nothing matches, src/Services/Executors/SequentialWorkflowExecutor.cs's ConditionalRoute falls
+# back to `edge.ToOptions[0]` == TechnicalSupportAgent, NOT GeneralInquiryAgent -- reproduced here as
+# elseActions invoking TechnicalSupportAgent again (invoke_technical_support_fallback), not
+# GeneralInquiryAgent. confidenceThreshold/allowMultiple from the source JSON were never read by V1
+# either and have no V2 equivalent -- dropped, not silently renamed to something that looks read.
+expectedExecutorCount: 49
+agents:
+  - name: TicketAnalyzerAgent
+    description: Extracts key facts from the customer ticket
+    instructions: |
+      Read the ticket, extract problem description, sentiment, urgency, and any error messages. Output a structured summary.
+    plugins: [GetCurrentTime]
+  - name: TicketClassifierAgent
+    description: Classifies the ticket category
+    instructions: |
+      Classify the ticket as 'technical', 'billing', or 'general' with a confidence score.
+  - name: TechnicalSupportAgent
+    description: Resolves technical issues
+    instructions: |
+      Diagnose the issue, provide step-by-step troubleshooting, and indicate whether engineering escalation is required.
+  - name: BillingSupportAgent
+    description: Resolves billing and payment issues
+    instructions: |
+      Review the billing question, explain charges or refunds, and outline the next steps for the customer.
+  - name: GeneralInquiryAgent
+    description: Handles general questions
+    instructions: |
+      Answer the general inquiry clearly and point the customer to relevant resources.
+  - name: ResponseGeneratorAgent
+    description: Composes the customer-facing reply
+    instructions: |
+      Use the prior agents' outputs to write a concise, empathetic, professional response with clear next steps.

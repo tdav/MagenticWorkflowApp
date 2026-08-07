@@ -1,0 +1,88 @@
+kind: Workflow
+beginDialog:
+  kind: OnConversationStart
+  id: workflow_conditional
+  actions:
+    - kind: SetTextVariable
+      id: init_task
+      variable: Local.Task
+      value: "Process a customer support ticket: analyze the issue, classify it, route to a technical specialist, and generate a final response."
+
+    - kind: InvokeAzureAgent
+      id: invoke_ticket_analyzer
+      conversationId: =System.ConversationId
+      agent:
+        name: TicketAnalyzerAgent
+      input:
+        messages: =System.LastMessage.Text
+      output:
+        messages: Local.AnalyzerOut
+        autoSend: true
+
+    - kind: InvokeAzureAgent
+      id: invoke_ticket_classifier
+      conversationId: =System.ConversationId
+      agent:
+        name: TicketClassifierAgent
+      output:
+        messages: Local.ClassifierOut
+        autoSend: true
+
+    - kind: ConditionGroup
+      id: route_ticket
+      conditions:
+        - id: c_technical
+          condition: ="technical" in Lower(Last(Local.ClassifierOut).Text)
+          actions:
+            - kind: InvokeAzureAgent
+              id: invoke_technical_support
+              conversationId: =System.ConversationId
+              agent:
+                name: TechnicalSupportAgent
+              output:
+                messages: Local.SpecialistOut
+                autoSend: true
+        - id: c_billing
+          condition: ="billing" in Lower(Last(Local.ClassifierOut).Text)
+          actions:
+            - kind: InvokeAzureAgent
+              id: invoke_billing_support
+              conversationId: =System.ConversationId
+              agent:
+                name: BillingSupportAgent
+              output:
+                messages: Local.SpecialistOut
+                autoSend: true
+        - id: c_general
+          condition: ="general" in Lower(Last(Local.ClassifierOut).Text)
+          actions:
+            - kind: InvokeAzureAgent
+              id: invoke_general_inquiry
+              conversationId: =System.ConversationId
+              agent:
+                name: GeneralInquiryAgent
+              output:
+                messages: Local.SpecialistOut
+                autoSend: true
+      elseActions:
+        - kind: InvokeAzureAgent
+          id: invoke_technical_support_fallback
+          conversationId: =System.ConversationId
+          agent:
+            name: TechnicalSupportAgent
+          output:
+            messages: Local.SpecialistOut
+            autoSend: true
+
+    - kind: InvokeAzureAgent
+      id: invoke_response_generator
+      conversationId: =System.ConversationId
+      agent:
+        name: ResponseGeneratorAgent
+      output:
+        messages: Local.ResponseOut
+        autoSend: true
+
+    - kind: SendActivity
+      id: say_response
+      activity: "{Last(Local.ResponseOut).Text}"
