@@ -1,0 +1,34 @@
+# expectedExecutorCount = 20: root(+2) + SetTextVariable(1) + InvokeAzureAgent x4 (4 each = 16)
+# + SendActivity(1) = 2 + 1 + 16 + 1 = 20.
+#
+# V1's src/workflow-mixed.json orchestration.edges is the chain
+# TimestamperAgent -> FileListerAgent -> AnalystAgent -> SummaryAgent; reproduced verbatim below.
+# This file is the single smoke workflow covering every tool kind at once (per settings._note in
+# the source JSON and the Task 12 brief): plugin (TimestamperAgent), MCP (FileListerAgent), a
+# hosted tool with no V2 equivalent (AnalystAgent), and a text-only agent (SummaryAgent).
+expectedExecutorCount: 20
+mcpServers:
+  - name: filesystem
+    transport: stdio
+    command: npx
+    args: ["-y", "@modelcontextprotocol/server-filesystem", "${MCP_FS_ROOT}"]
+    startupTimeoutSeconds: 30
+agents:
+  - name: TimestamperAgent
+    description: Records the run start time
+    instructions: |
+      Call TimePlugin.GetCurrentTime once. Output the ISO-8601 timestamp on a single line.
+    plugins: [GetCurrentTime]
+  - name: FileListerAgent
+    description: Lists the latest files via filesystem MCP
+    instructions: |
+      Use the filesystem MCP tools to list files in the data directory. Sort by modification time descending. Return up to 20 entries.
+    mcpServers: [filesystem]
+  - name: AnalystAgent
+    description: Performs light analysis on the file index
+    instructions: |
+      Group entries by file extension and produce a small frequency table. Use CodeInterpreter for any tabular work.
+  - name: SummaryAgent
+    description: Composes the daily digest
+    instructions: |
+      Combine the timestamp, file list, and analysis into a 5-line daily digest in plain text.

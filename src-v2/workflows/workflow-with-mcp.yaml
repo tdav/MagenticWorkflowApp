@@ -1,0 +1,24 @@
+kind: Workflow
+beginDialog:
+  kind: OnConversationStart
+  id: workflow_with_mcp
+  actions:
+    - kind: SetTextVariable
+      id: init_task
+      variable: Local.Task
+      value: List files in the data directory.
+
+    - kind: InvokeAzureAgent
+      id: invoke_fs_agent
+      conversationId: =System.ConversationId
+      agent:
+        name: FsAgent
+      input:
+        messages: =System.LastMessage.Text
+      output:
+        messages: Local.FsAgentOut
+        autoSend: true
+
+    - kind: SendActivity
+      id: say_fs_result
+      activity: "{Last(Local.FsAgentOut).Text}"

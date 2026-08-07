@@ -1,0 +1,23 @@
+# expectedExecutorCount = 8: root(+2) + SetTextVariable(1) + InvokeAzureAgent(4)
+# + SendActivity(1) = 2 + 1 + 4 + 1 = 8.
+#
+# V1's src/workflow-with-mcp.json has an empty orchestration.edges list and a single agent
+# (FsAgent) — do not invent a chain that was never there. InvokeMcpTool is not usable here:
+# it addresses an MCP server by URL, but this server is stdio-launched
+# (npx -y @modelcontextprotocol/server-filesystem ${MCP_FS_ROOT}), which InvokeMcpTool has no
+# field for (see Task 12 brief / task-9 decompilation). So the MCP server is declared in this
+# sidecar's top-level "mcpServers" section and FsAgent references it by name, same shape as
+# tests/AiAgetnsWorkflowV2.Tests/TestData/mcp.agents.yaml.
+expectedExecutorCount: 8
+mcpServers:
+  - name: filesystem
+    transport: stdio
+    command: npx
+    args: ["-y", "@modelcontextprotocol/server-filesystem", "${MCP_FS_ROOT}"]
+    startupTimeoutSeconds: 30
+agents:
+  - name: FsAgent
+    description: Reads filesystem
+    instructions: |
+      Use the filesystem MCP tools to answer.
+    mcpServers: [filesystem]

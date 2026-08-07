@@ -1,0 +1,51 @@
+kind: Workflow
+beginDialog:
+  kind: OnConversationStart
+  id: workflow_mixed
+  actions:
+    - kind: SetTextVariable
+      id: init_task
+      variable: Local.Task
+      value: Build a daily ops digest: stamp UTC time, list the latest files in the data directory via filesystem MCP, run light analysis on them, and write a short summary.
+
+    - kind: InvokeAzureAgent
+      id: invoke_timestamper_agent
+      conversationId: =System.ConversationId
+      agent:
+        name: TimestamperAgent
+      input:
+        messages: =System.LastMessage.Text
+      output:
+        messages: Local.TimestamperOut
+        autoSend: true
+
+    - kind: InvokeAzureAgent
+      id: invoke_file_lister_agent
+      conversationId: =System.ConversationId
+      agent:
+        name: FileListerAgent
+      output:
+        messages: Local.FileListerOut
+        autoSend: true
+
+    - kind: InvokeAzureAgent
+      id: invoke_analyst_agent
+      conversationId: =System.ConversationId
+      agent:
+        name: AnalystAgent
+      output:
+        messages: Local.AnalystOut
+        autoSend: true
+
+    - kind: InvokeAzureAgent
+      id: invoke_summary_agent
+      conversationId: =System.ConversationId
+      agent:
+        name: SummaryAgent
+      output:
+        messages: Local.SummaryOut
+        autoSend: true
+
+    - kind: SendActivity
+      id: say_digest
+      activity: "{Last(Local.SummaryOut).Text}"
