@@ -52,9 +52,14 @@ public class WorkflowRunnerTests
     [Test]
     public async Task RunAsync_accepts_a_graph_with_the_expected_executor_count()
     {
+        // two-say.yaml ends in two SendActivity actions ("First" then "Second") and no
+        // WorkflowOutputEvent at all — this is the regression guard for the bug where RunAsync
+        // only ever set lastOutput from WorkflowOutputEvent, so every SendActivity-terminated
+        // workflow (all eleven converted ones) returned an empty string. The last SendActivity
+        // to fire must win.
         var runner = CreateRunner();
         var result = await runner.RunAsync(DataPath("two-say.yaml"), "hi", CancellationToken.None);
-        result.Should().NotBeNull();
+        result.Should().Be("Second");
     }
 
     [Test]

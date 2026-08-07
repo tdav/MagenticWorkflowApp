@@ -120,7 +120,17 @@ public sealed class WorkflowRunner
                 // whole graph, not just the final one, and would print a "FINAL RESULT" banner for
                 // every intermediate step.
                 case MessageActivityEvent activity:
-                    this.activityLogger.OnWorkflowOutput(activity.Data?.ToString() ?? string.Empty);
+                    var activityText = activity.Data?.ToString() ?? string.Empty;
+                    this.activityLogger.OnWorkflowOutput(activityText);
+
+                    // All eleven converted workflows end in SendActivity, not a raw WorkflowOutputEvent,
+                    // so this is the value RunAsync must hand back to Program.cs's final
+                    // Console.WriteLine(result) — without it, the return value stays empty and the text
+                    // is visible only because the activity logger already printed it separately above.
+                    // A graph can contain more than one SendActivity (see TestData/two-say.yaml); the
+                    // last one to fire wins, mirroring the single "FINAL RESULT" banner V1 printed once
+                    // per run.
+                    lastOutput = activityText;
                     break;
 
                 case RequestInfoEvent request:

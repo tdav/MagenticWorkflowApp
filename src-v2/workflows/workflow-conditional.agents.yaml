@@ -45,6 +45,8 @@ agents:
     description: Resolves technical issues
     instructions: |
       Diagnose the issue, provide step-by-step troubleshooting, and indicate whether engineering escalation is required.
+    # V1's tools: ["CodeInterpreter"] has no V2 equivalent (hosted tool, nothing in
+    # IHostFunctionRegistry to map it to) — TechnicalSupportAgent stays without it. See task-13-report.md.
   - name: BillingSupportAgent
     description: Resolves billing and payment issues
     instructions: |
