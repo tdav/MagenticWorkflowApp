@@ -26,6 +26,14 @@ public sealed class FakeChatClient : IChatClient
     /// <summary>Returned by <see cref="GetService"/> when a caller asks for <see cref="ChatClientMetadata"/>.</summary>
     public ChatClientMetadata? Metadata { get; set; }
 
+    /// <summary>
+    /// When set, <see cref="GetStreamingResponseAsync"/> awaits <c>Task.Delay(delay, cancellationToken)</c>
+    /// before yielding anything, so a token cancelled mid-call actually throws
+    /// <see cref="OperationCanceledException"/> instead of the call completing first. Optional and
+    /// defaults to null so every existing caller keeps today's (immediate) behaviour unchanged.
+    /// </summary>
+    public TimeSpan? StreamingDelay { get; set; }
+
     public Task<ChatResponse> GetResponseAsync(
         IEnumerable<ChatMessage> messages,
         ChatOptions? options = null,
@@ -45,21 +53,24 @@ public sealed class FakeChatClient : IChatClient
     {
         LastMessages = messages;
         LastOptions = options;
-        return this.StreamingUpdates is { } updates ? ToAsync(updates) : EmptyAsync();
-    }
-
-    private static async IAsyncEnumerable<ChatResponseUpdate> EmptyAsync(
-        [EnumeratorCancellation] CancellationToken cancellationToken = default)
-    {
-        await Task.CompletedTask;
-        yield break;
+        var updates = this.StreamingUpdates ?? Array.Empty<ChatResponseUpdate>();
+        return ToAsync(updates, this.StreamingDelay, cancellationToken);
     }
 
     private static async IAsyncEnumerable<ChatResponseUpdate> ToAsync(
         IReadOnlyList<ChatResponseUpdate> updates,
+        TimeSpan? delay,
         [EnumeratorCancellation] CancellationToken cancellationToken = default)
     {
-        await Task.CompletedTask;
+        if (delay is { } d)
+        {
+            await Task.Delay(d, cancellationToken).ConfigureAwait(false);
+        }
+        else
+        {
+            await Task.CompletedTask;
+        }
+
         foreach (var update in updates)
         {
             yield return update;

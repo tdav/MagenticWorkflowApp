@@ -8,6 +8,7 @@ public sealed class StubChatClientFactory : IOllamaChatClientFactory
 {
     private readonly string? globalModelId;
     private readonly IReadOnlyList<ChatResponseUpdate>? streamingUpdates;
+    private readonly TimeSpan? streamingDelay;
 
     /// <param name="globalModelId">
     /// When set, the returned <see cref="FakeChatClient"/> exposes a <see cref="ChatClientMetadata"/>
@@ -19,10 +20,20 @@ public sealed class StubChatClientFactory : IOllamaChatClientFactory
     /// <see cref="FakeChatClient.StreamingUpdates"/> so <c>GetStreamingResponseAsync</c> yields a
     /// non-empty stream instead of the default empty one.
     /// </param>
-    public StubChatClientFactory(string? globalModelId = null, IReadOnlyList<ChatResponseUpdate>? streamingUpdates = null)
+    /// <param name="streamingDelay">
+    /// When set, forwarded to every created <see cref="FakeChatClient"/>'s
+    /// <see cref="FakeChatClient.StreamingDelay"/> so <c>GetStreamingResponseAsync</c> holds the call
+    /// open long enough for an external cancellation to fire mid-stream. Optional and defaults to
+    /// null so every existing caller keeps today's (immediate) behaviour unchanged.
+    /// </param>
+    public StubChatClientFactory(
+        string? globalModelId = null,
+        IReadOnlyList<ChatResponseUpdate>? streamingUpdates = null,
+        TimeSpan? streamingDelay = null)
     {
         this.globalModelId = globalModelId;
         this.streamingUpdates = streamingUpdates;
+        this.streamingDelay = streamingDelay;
     }
 
     /// <summary>The client handed back by the most recent <see cref="Create"/> call, for post-hoc inspection.</summary>
@@ -39,6 +50,7 @@ public sealed class StubChatClientFactory : IOllamaChatClientFactory
                 ? null
                 : new ChatClientMetadata("Ollama", new Uri("https://ollama.com"), this.globalModelId),
             StreamingUpdates = this.streamingUpdates,
+            StreamingDelay = this.streamingDelay,
         };
         this.LastClient = client;
         this.LastHistoryWindowOverride = historyWindowOverride;

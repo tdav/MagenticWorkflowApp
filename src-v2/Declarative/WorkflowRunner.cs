@@ -164,6 +164,13 @@ public sealed class WorkflowRunner
             }
         }
 
+        // StreamingRun.WatchStreamAsync(CancellationToken) (SDK 1.13.0 XML docs): "If cancellation
+        // is requested, the stream will end and no further events will be yielded, but this will
+        // not cancel the workflow execution." The foreach above therefore ends silently on
+        // cancellation instead of throwing — recheck the token here so a cancelled run surfaces as
+        // OperationCanceledException instead of returning as if it had completed normally.
+        cancellationToken.ThrowIfCancellationRequested();
+
         return lastOutput;
     }
 

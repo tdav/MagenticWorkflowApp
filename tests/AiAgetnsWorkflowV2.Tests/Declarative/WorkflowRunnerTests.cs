@@ -1,3 +1,4 @@
+using System.Globalization;
 using AiAgetnsWorkflowV2.Ai;
 using AiAgetnsWorkflowV2.Declarative;
 using AiAgetnsWorkflowV2.Mcp;
@@ -22,12 +23,14 @@ public class WorkflowRunnerTests
     // ".agents.yaml" convention used in production.
     static WorkflowRunner CreateRunner(
         IAgentActivityLogger? activityLogger = null,
-        IReadOnlyList<ChatResponseUpdate>? streamingUpdates = null)
+        IReadOnlyList<ChatResponseUpdate>? streamingUpdates = null,
+        TimeSpan? streamingDelay = null)
     {
         var loggerFactory = NullLoggerFactory.Instance;
         var functions = new EmptyHostFunctionRegistry();
         var catalog = new AgentCatalog(
-            new StubChatClientFactory(streamingUpdates: streamingUpdates), loggerFactory, Substitute.For<IMcpClientPool>(), functions);
+            new StubChatClientFactory(streamingUpdates: streamingUpdates, streamingDelay: streamingDelay),
+            loggerFactory, Substitute.For<IMcpClientPool>(), functions);
         var requestHandler = new RequestInfoHandler(NullLogger<RequestInfoHandler>.Instance);
         var mcpToolHandler = new DefaultMcpToolHandler(httpClientProvider: null);
         var catalogAccessor = new AgentCatalogAccessor();
@@ -108,5 +111,35 @@ public class WorkflowRunnerTests
         await runner.RunAsync(DataPath("invoke-agent.yaml"), "hi", CancellationToken.None);
 
         activityLogger.Calls.Should().Contain(c => c.Method == "OnChunk" && c.Arg2 == "Hello from EchoAgent");
+    }
+
+    [Test]
+    public async Task RunAsync_surfaces_cancellation_instead_of_returning_an_empty_result()
+    {
+        // StreamingRun.WatchStreamAsync(CancellationToken) (SDK 1.13.0 XML docs): "If cancellation is
+        // requested, the stream will end and no further events will be yielded, but this will not
+        // cancel the workflow execution." The await foreach in RunAsync therefore ends silently on
+        // cancellation instead of throwing, so without RunAsync's own ThrowIfCancellationRequested
+        // check this test would observe an empty string, not an exception — exactly like a cancelled
+        // Ctrl+C run looking like a successful empty one. invoke-agent.yaml invokes EchoAgent (backed
+        // by FakeChatClient), whose streaming call is held open via StreamingDelay so the token has
+        // time to fire mid-call rather than the call completing first.
+        CultureInfo.CurrentCulture = CultureInfo.InvariantCulture;
+        CultureInfo.CurrentUICulture = CultureInfo.InvariantCulture;
+
+        var runner = CreateRunner(streamingDelay: TimeSpan.FromSeconds(30));
+        using var cts = new CancellationTokenSource();
+        cts.CancelAfter(TimeSpan.FromMilliseconds(50));
+
+        var runTask = runner.RunAsync(DataPath("invoke-agent.yaml"), "hi", cts.Token);
+
+        // Safety timeout: a regression here (cancellation not propagating) must fail this test
+        // instead of hanging the whole suite.
+        using var safetyNet = new CancellationTokenSource(TimeSpan.FromSeconds(30));
+        var completed = await Task.WhenAny(runTask, Task.Delay(Timeout.Infinite, safetyNet.Token));
+        completed.Should().Be(runTask, "a cancelled run must not hang");
+
+        var act = async () => await runTask;
+        await act.Should().ThrowAsync<OperationCanceledException>();
     }
 }
