@@ -1,9 +1,11 @@
 using AiAgetnsWorkflowV2.Ai;
 using AiAgetnsWorkflowV2.Declarative;
+using AiAgetnsWorkflowV2.Mcp;
 using AiAgetnsWorkflowV2.Tests.Fakes;
 using FluentAssertions;
 using Microsoft.Agents.AI.Workflows.Declarative.Mcp;
 using Microsoft.Extensions.Logging.Abstractions;
+using NSubstitute;
 
 namespace AiAgetnsWorkflowV2.Tests.Declarative;
 
@@ -19,7 +21,7 @@ public class WorkflowRunnerTests
     static WorkflowRunner CreateRunner()
     {
         var loggerFactory = NullLoggerFactory.Instance;
-        var catalog = new AgentCatalog(new StubChatClientFactory(), loggerFactory);
+        var catalog = new AgentCatalog(new StubChatClientFactory(), loggerFactory, Substitute.For<IMcpClientPool>());
         var functions = new EmptyHostFunctionRegistry();
         var requestHandler = new RequestInfoHandler(NullLogger<RequestInfoHandler>.Instance);
         var mcpToolHandler = new DefaultMcpToolHandler(httpClientProvider: null);

@@ -1,0 +1,12 @@
+expectedExecutorCount: 2
+mcpServers:
+  - name: filesystem
+    transport: stdio
+    command: npx
+    args: ["-y", "@modelcontextprotocol/server-filesystem", "/tmp"]
+agents:
+  - name: FsAgent
+    description: References a server that was never declared above.
+    instructions: |
+      List the files in the data directory.
+    mcpServers: [ghost]

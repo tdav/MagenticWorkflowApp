@@ -3,6 +3,7 @@ using AiAgetnsWorkflowV2.Ai;
 using AiAgetnsWorkflowV2.Configuration;
 using AiAgetnsWorkflowV2.Declarative;
 using AiAgetnsWorkflowV2.Declarative.Functions;
+using AiAgetnsWorkflowV2.Mcp;
 using AiAgetnsWorkflowV2.Plugins;
 using Microsoft.Agents.AI.Workflows.Declarative;
 using Microsoft.Agents.AI.Workflows.Declarative.Mcp;
@@ -88,6 +89,13 @@ public static class Program
             sp.GetRequiredService<IConfiguration>().GetSection("ContextBudget")
               .Get<ContextBudgetConfiguration>() ?? new ContextBudgetConfiguration());
         services.AddSingleton<IOllamaChatClientFactory, OllamaChatClientFactory>();
+
+        // Backs AgentCatalog's "mcpServers" sidecar section (Task 9b): agents bind MCP tools by
+        // server name, one process/connection per server for the whole app lifetime. The default
+        // ServiceProvider disposes every IAsyncDisposable singleton it created on its own
+        // DisposeAsync (see Program.Main's "await using var provider"), so no explicit shutdown
+        // hook is needed here.
+        services.AddSingleton<IMcpClientPool, McpClientPool>();
         services.AddSingleton<AgentCatalog>();
         services.AddSingleton<RequestInfoHandler>();
 
@@ -108,8 +116,8 @@ public static class Program
         services.AddSingleton<IHostFunctionRegistry, HostFunctionRegistry>();
 
         // Backs the InvokeMcpTool YAML action (server referenced by URL at the call site); unrelated
-        // to Mcp.McpClientPool, which is a name-keyed registry for host-configured servers and is not
-        // wired into DI yet — no current agent/workflow consumes it (see task-9-report.md).
+        // to Mcp.McpClientPool above, which agents bind to by name via the sidecar instead (Task 9b) —
+        // InvokeMcpTool has no way to address a stdio-launched server (see task-9b-report.md).
         services.AddSingleton<IMcpToolHandler>(_ => new DefaultMcpToolHandler(httpClientProvider: null));
 
         services.AddSingleton<WorkflowRunner>();

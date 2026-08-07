@@ -1,4 +1,5 @@
 using AiAgetnsWorkflowV2.Exceptions;
+using AiAgetnsWorkflowV2.Mcp;
 using Microsoft.Agents.AI;
 using Microsoft.Extensions.AI;
 using Microsoft.Extensions.Logging;
@@ -20,11 +21,13 @@ public sealed class AgentCatalog
 
     private readonly IOllamaChatClientFactory clientFactory;
     private readonly ILoggerFactory loggerFactory;
+    private readonly IMcpClientPool mcpClientPool;
 
-    public AgentCatalog(IOllamaChatClientFactory clientFactory, ILoggerFactory loggerFactory)
+    public AgentCatalog(IOllamaChatClientFactory clientFactory, ILoggerFactory loggerFactory, IMcpClientPool mcpClientPool)
     {
         this.clientFactory = clientFactory;
         this.loggerFactory = loggerFactory;
+        this.mcpClientPool = mcpClientPool;
     }
 
     public async Task<AgentCatalogResult> LoadAsync(string sidecarPath, CancellationToken cancellationToken)
@@ -54,6 +57,24 @@ public sealed class AgentCatalog
         var agents = new Dictionary<string, AIAgent>(StringComparer.OrdinalIgnoreCase);
         var logger = this.loggerFactory.CreateLogger<AgentCatalog>();
 
+        // The "mcpServers" section is optional: sidecars that never reference it (every file
+        // before this feature, and every file with no MCP-backed agent) skip pool registration
+        // entirely and keep working exactly as before.
+        var declaredServers = sidecar.McpServers ?? [];
+        var declaredServerNames = declaredServers.Select(s => s.Name).ToHashSet(StringComparer.Ordinal);
+        if (declaredServers.Count > 0)
+        {
+            // Substitution happens once, here, before the pool ever sees the config — a stdio
+            // "command"/"args" placeholder like ${MCP_FS_ROOT} must never reach Process.Start
+            // unresolved, and a missing variable should fail with its own name, not a process
+            // startup error.
+            foreach (var server in declaredServers)
+            {
+                ApplyEnvVarSubstitution(server);
+            }
+            await this.mcpClientPool.RegisterServersAsync(declaredServers, cancellationToken).ConfigureAwait(false);
+        }
+
         foreach (var definition in sidecar.Agents)
         {
             if (string.IsNullOrWhiteSpace(definition.Name))
@@ -81,7 +102,24 @@ public sealed class AgentCatalog
                     definition.Name, definition.Model, globalModel ?? "(default)");
             }
 
-            // ChatOptions live per ChatClientAgent, so temperature and output limits are
+            List<AITool>? tools = null;
+            if (definition.McpServers is { Count: > 0 })
+            {
+                var undeclared = definition.McpServers.FirstOrDefault(name => !declaredServerNames.Contains(name));
+                if (undeclared is not null)
+                {
+                    throw new WorkflowValidationException(
+                        $"Agent '{definition.Name}' references MCP server '{undeclared}', which is not " +
+                        $"declared in this sidecar's 'mcpServers' section: {sidecarPath}.");
+                }
+
+                var resolved = await this.mcpClientPool
+                    .GetToolsAsync(definition.McpServers, cancellationToken)
+                    .ConfigureAwait(false);
+                tools = resolved.Count > 0 ? resolved.ToList() : null;
+            }
+
+            // ChatOptions live per ChatClientAgent, so temperature, output limits and MCP tools are
             // honoured per agent even though every agent shares one IChatClient.
             var agentOptions = new ChatClientAgentOptions
             {
@@ -92,6 +130,7 @@ public sealed class AgentCatalog
                     Instructions = definition.Instructions,
                     Temperature = definition.Temperature,
                     MaxOutputTokens = definition.MaxOutputTokens,
+                    Tools = tools,
                 },
             };
 
@@ -112,4 +151,16 @@ public sealed class AgentCatalog
         model is not null && model.EndsWith(":cloud", StringComparison.OrdinalIgnoreCase)
             ? model[..^6]
             : model;
+
+    /// <summary>Resolves ${VAR} placeholders in-place across every field a stdio/http transport reads.</summary>
+    private static void ApplyEnvVarSubstitution(McpServerConfiguration server)
+    {
+        server.Command = server.Command is null ? null : EnvVarSubstitution.Apply(server.Command);
+        server.Args = server.Args.Select(EnvVarSubstitution.Apply).ToList();
+        server.Url = server.Url is null ? null : EnvVarSubstitution.Apply(server.Url);
+        if (server.Headers.Count > 0)
+        {
+            server.Headers = server.Headers.ToDictionary(kv => kv.Key, kv => EnvVarSubstitution.Apply(kv.Value));
+        }
+    }
 }

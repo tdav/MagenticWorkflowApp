@@ -1,0 +1,17 @@
+expectedExecutorCount: 3
+mcpServers:
+  - name: filesystem
+    transport: stdio
+    command: npx
+    args: ["-y", "@modelcontextprotocol/server-filesystem", "${AIAGENTS_TEST_MCP_ROOT}"]
+    startupTimeoutSeconds: 30
+agents:
+  - name: FsAgent
+    description: Lists files over MCP.
+    instructions: |
+      List the files in the data directory.
+    mcpServers: [filesystem]
+  - name: PlainAgent
+    description: No MCP tools at all.
+    instructions: |
+      Do nothing special.
