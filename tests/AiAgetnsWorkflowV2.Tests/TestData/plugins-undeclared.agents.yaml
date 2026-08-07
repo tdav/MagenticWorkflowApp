@@ -1,0 +1,7 @@
+expectedExecutorCount: 2
+agents:
+  - name: PluginAgent
+    description: References a function that is not registered in IHostFunctionRegistry.
+    instructions: |
+      Do something.
+    plugins: [Ghost]

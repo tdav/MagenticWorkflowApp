@@ -25,9 +25,9 @@ public class WorkflowRunnerTests
         IReadOnlyList<ChatResponseUpdate>? streamingUpdates = null)
     {
         var loggerFactory = NullLoggerFactory.Instance;
-        var catalog = new AgentCatalog(
-            new StubChatClientFactory(streamingUpdates: streamingUpdates), loggerFactory, Substitute.For<IMcpClientPool>());
         var functions = new EmptyHostFunctionRegistry();
+        var catalog = new AgentCatalog(
+            new StubChatClientFactory(streamingUpdates: streamingUpdates), loggerFactory, Substitute.For<IMcpClientPool>(), functions);
         var requestHandler = new RequestInfoHandler(NullLogger<RequestInfoHandler>.Instance);
         var mcpToolHandler = new DefaultMcpToolHandler(httpClientProvider: null);
         var catalogAccessor = new AgentCatalogAccessor();

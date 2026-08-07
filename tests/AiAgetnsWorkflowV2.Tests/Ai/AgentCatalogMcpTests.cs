@@ -38,7 +38,7 @@ public class AgentCatalogMcpTests
                 .Returns(new List<AITool> { new StubTool("list_files") });
 
             var factory = new StubChatClientFactory();
-            var catalog = new AgentCatalog(factory, NullLoggerFactory.Instance, pool);
+            var catalog = new AgentCatalog(factory, NullLoggerFactory.Instance, pool, new EmptyHostFunctionRegistry());
 
             var result = await catalog.LoadAsync(DataPath("mcp.agents.yaml"), CancellationToken.None);
             await result.Agents["FsAgent"].RunAsync("hi", cancellationToken: CancellationToken.None);
@@ -63,7 +63,7 @@ public class AgentCatalogMcpTests
                 .Returns(new List<AITool> { new StubTool("list_files") });
 
             var factory = new StubChatClientFactory();
-            var catalog = new AgentCatalog(factory, NullLoggerFactory.Instance, pool);
+            var catalog = new AgentCatalog(factory, NullLoggerFactory.Instance, pool, new EmptyHostFunctionRegistry());
 
             var result = await catalog.LoadAsync(DataPath("mcp.agents.yaml"), CancellationToken.None);
             await result.Agents["PlainAgent"].RunAsync("hi", cancellationToken: CancellationToken.None);
@@ -80,7 +80,7 @@ public class AgentCatalogMcpTests
     public async Task LoadAsync_agent_referencing_undeclared_mcp_server_throws_with_server_name()
     {
         var pool = Substitute.For<IMcpClientPool>();
-        var catalog = new AgentCatalog(new StubChatClientFactory(), NullLoggerFactory.Instance, pool);
+        var catalog = new AgentCatalog(new StubChatClientFactory(), NullLoggerFactory.Instance, pool, new EmptyHostFunctionRegistry());
 
         var act = async () => await catalog.LoadAsync(DataPath("mcp-undeclared.agents.yaml"), CancellationToken.None);
 
@@ -94,7 +94,7 @@ public class AgentCatalogMcpTests
         // sample.agents.yaml predates Task 9b and has no "mcpServers" key at all — the
         // backward-compatibility case every pre-existing sidecar must keep satisfying.
         var pool = Substitute.For<IMcpClientPool>();
-        var catalog = new AgentCatalog(new StubChatClientFactory(), NullLoggerFactory.Instance, pool);
+        var catalog = new AgentCatalog(new StubChatClientFactory(), NullLoggerFactory.Instance, pool, new EmptyHostFunctionRegistry());
 
         var result = await catalog.LoadAsync(DataPath("sample.agents.yaml"), CancellationToken.None);
 
@@ -117,7 +117,7 @@ public class AgentCatalogMcpTests
             pool.GetToolsAsync(Arg.Any<IReadOnlyList<string>>(), Arg.Any<CancellationToken>())
                 .Returns(new List<AITool>());
 
-            var catalog = new AgentCatalog(new StubChatClientFactory(), NullLoggerFactory.Instance, pool);
+            var catalog = new AgentCatalog(new StubChatClientFactory(), NullLoggerFactory.Instance, pool, new EmptyHostFunctionRegistry());
             await catalog.LoadAsync(DataPath("mcp.agents.yaml"), CancellationToken.None);
 
             captured.Should().NotBeNull();
@@ -133,7 +133,7 @@ public class AgentCatalogMcpTests
     public async Task LoadAsync_missing_env_var_in_mcp_server_args_throws_with_var_name()
     {
         var pool = Substitute.For<IMcpClientPool>();
-        var catalog = new AgentCatalog(new StubChatClientFactory(), NullLoggerFactory.Instance, pool);
+        var catalog = new AgentCatalog(new StubChatClientFactory(), NullLoggerFactory.Instance, pool, new EmptyHostFunctionRegistry());
 
         var act = async () => await catalog.LoadAsync(DataPath("mcp-missing-envvar.agents.yaml"), CancellationToken.None);
 
@@ -155,7 +155,7 @@ public class AgentCatalogMcpTests
             pool.GetToolsAsync(Arg.Any<IReadOnlyList<string>>(), Arg.Any<CancellationToken>())
                 .Returns(new List<AITool>());
 
-            var catalog = new AgentCatalog(new StubChatClientFactory(), NullLoggerFactory.Instance, pool);
+            var catalog = new AgentCatalog(new StubChatClientFactory(), NullLoggerFactory.Instance, pool, new EmptyHostFunctionRegistry());
             await catalog.LoadAsync(DataPath("mcp-env.agents.yaml"), CancellationToken.None);
 
             captured.Should().NotBeNull();
@@ -171,7 +171,7 @@ public class AgentCatalogMcpTests
     public async Task LoadAsync_missing_env_var_in_mcp_server_env_throws_with_var_name()
     {
         var pool = Substitute.For<IMcpClientPool>();
-        var catalog = new AgentCatalog(new StubChatClientFactory(), NullLoggerFactory.Instance, pool);
+        var catalog = new AgentCatalog(new StubChatClientFactory(), NullLoggerFactory.Instance, pool, new EmptyHostFunctionRegistry());
 
         var act = async () => await catalog.LoadAsync(DataPath("mcp-missing-envvar-in-env.agents.yaml"), CancellationToken.None);
 
@@ -184,7 +184,7 @@ public class AgentCatalogMcpTests
     public async Task LoadAsync_duplicate_mcp_server_name_throws_with_server_name()
     {
         var pool = Substitute.For<IMcpClientPool>();
-        var catalog = new AgentCatalog(new StubChatClientFactory(), NullLoggerFactory.Instance, pool);
+        var catalog = new AgentCatalog(new StubChatClientFactory(), NullLoggerFactory.Instance, pool, new EmptyHostFunctionRegistry());
 
         var act = async () => await catalog.LoadAsync(DataPath("mcp-duplicate-server.agents.yaml"), CancellationToken.None);
 

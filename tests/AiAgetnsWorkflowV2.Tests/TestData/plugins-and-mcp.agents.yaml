@@ -1,0 +1,14 @@
+expectedExecutorCount: 3
+mcpServers:
+  - name: filesystem
+    transport: stdio
+    command: npx
+    args: ["-y", "@modelcontextprotocol/server-filesystem", "${AIAGENTS_TEST_PLUGINS_MCP_ROOT}"]
+    startupTimeoutSeconds: 30
+agents:
+  - name: BothAgent
+    description: Uses both an MCP server and a host function plugin.
+    instructions: |
+      Do both.
+    mcpServers: [filesystem]
+    plugins: [TestFunction]

@@ -15,6 +15,9 @@ public sealed class AgentDefinition
 
     /// <summary>Names of servers declared in the sidecar's top-level "mcpServers" section this agent should get tools from.</summary>
     public List<string>? McpServers { get; set; }
+
+    /// <summary>Names of host functions (as registered in <c>IHostFunctionRegistry</c>) this agent should get bound to its own <see cref="Microsoft.Extensions.AI.ChatOptions.Tools"/>, letting the model decide when and how to call them.</summary>
+    public List<string>? Plugins { get; set; }
 }
 
 /// <summary>Root of a "workflow-X.agents.yaml" sidecar file.</summary>

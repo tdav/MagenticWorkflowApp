@@ -21,7 +21,7 @@ public class AgentCatalogTests
     [Test]
     public async Task LoadAsync_reads_agents_and_expected_count()
     {
-        var catalog = new AgentCatalog(new StubChatClientFactory(), NullLoggerFactory.Instance, NoOpMcpPool());
+        var catalog = new AgentCatalog(new StubChatClientFactory(), NullLoggerFactory.Instance, NoOpMcpPool(), new EmptyHostFunctionRegistry());
         var result = await catalog.LoadAsync(DataPath("sample.agents.yaml"), CancellationToken.None);
 
         result.ExpectedExecutorCount.Should().Be(6);
@@ -32,7 +32,7 @@ public class AgentCatalogTests
     [Test]
     public async Task LoadAsync_resolves_agent_names_case_insensitively()
     {
-        var catalog = new AgentCatalog(new StubChatClientFactory(), NullLoggerFactory.Instance, NoOpMcpPool());
+        var catalog = new AgentCatalog(new StubChatClientFactory(), NullLoggerFactory.Instance, NoOpMcpPool(), new EmptyHostFunctionRegistry());
         var result = await catalog.LoadAsync(DataPath("sample.agents.yaml"), CancellationToken.None);
 
         result.Agents.ContainsKey("researcher").Should().BeTrue();
@@ -41,7 +41,7 @@ public class AgentCatalogTests
     [Test]
     public async Task LoadAsync_throws_when_file_is_missing()
     {
-        var catalog = new AgentCatalog(new StubChatClientFactory(), NullLoggerFactory.Instance, NoOpMcpPool());
+        var catalog = new AgentCatalog(new StubChatClientFactory(), NullLoggerFactory.Instance, NoOpMcpPool(), new EmptyHostFunctionRegistry());
         var act = async () => await catalog.LoadAsync(DataPath("nope.agents.yaml"), CancellationToken.None);
         await act.Should().ThrowAsync<FileNotFoundException>();
     }
@@ -49,7 +49,7 @@ public class AgentCatalogTests
     [Test]
     public async Task LoadAsync_throws_when_an_agent_has_no_name()
     {
-        var catalog = new AgentCatalog(new StubChatClientFactory(), NullLoggerFactory.Instance, NoOpMcpPool());
+        var catalog = new AgentCatalog(new StubChatClientFactory(), NullLoggerFactory.Instance, NoOpMcpPool(), new EmptyHostFunctionRegistry());
         var act = async () => await catalog.LoadAsync(DataPath("nameless.agents.yaml"), CancellationToken.None);
         await act.Should().ThrowAsync<WorkflowValidationException>()
                  .WithMessage("*name*");
@@ -60,7 +60,7 @@ public class AgentCatalogTests
     {
         // sample.agents.yaml's "Summarizer" entry declares temperature: 0.7 and maxOutputTokens: 2048.
         var factory = new StubChatClientFactory();
-        var catalog = new AgentCatalog(factory, NullLoggerFactory.Instance, NoOpMcpPool());
+        var catalog = new AgentCatalog(factory, NullLoggerFactory.Instance, NoOpMcpPool(), new EmptyHostFunctionRegistry());
         var result = await catalog.LoadAsync(DataPath("sample.agents.yaml"), CancellationToken.None);
 
         // ChatClientAgentOptions.ChatOptions is not publicly exposed on the built ChatClientAgent, so
@@ -79,7 +79,7 @@ public class AgentCatalogTests
     {
         var factory = new StubChatClientFactory(globalModelId: "glm-5.2");
         var loggerFactory = new RecordingLoggerFactory();
-        var catalog = new AgentCatalog(factory, loggerFactory, NoOpMcpPool());
+        var catalog = new AgentCatalog(factory, loggerFactory, NoOpMcpPool(), new EmptyHostFunctionRegistry());
 
         await catalog.LoadAsync(DataPath("model-comparison.agents.yaml"), CancellationToken.None);
 
@@ -92,7 +92,7 @@ public class AgentCatalogTests
     {
         var factory = new StubChatClientFactory(globalModelId: "glm-5.2");
         var loggerFactory = new RecordingLoggerFactory();
-        var catalog = new AgentCatalog(factory, loggerFactory, NoOpMcpPool());
+        var catalog = new AgentCatalog(factory, loggerFactory, NoOpMcpPool(), new EmptyHostFunctionRegistry());
 
         await catalog.LoadAsync(DataPath("model-comparison.agents.yaml"), CancellationToken.None);
 

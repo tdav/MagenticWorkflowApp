@@ -1,0 +1,11 @@
+expectedExecutorCount: 3
+agents:
+  - name: PluginAgent
+    description: Uses a registered host function plugin.
+    instructions: |
+      Do something with the plugin.
+    plugins: [TestFunction]
+  - name: NoPluginAgent
+    description: No plugins section at all.
+    instructions: |
+      Do nothing special.

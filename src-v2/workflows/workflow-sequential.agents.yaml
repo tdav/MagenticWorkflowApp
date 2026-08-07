@@ -9,11 +9,18 @@
 # InvokeAzureAgent alone builds to 6 (= 4 + 2 root). Use the cost table, not the flat N+2 shortcut,
 # for any file containing InvokeAzureAgent or InvokeFunctionTool actions.
 expectedExecutorCount: 20
+# Tool-binding decision (revised in Task 11b): DataCollectorAgent gets GetCurrentTime back via
+# "plugins" — the graph itself has no InvokeFunctionTool actions to remove, so
+# expectedExecutorCount is unchanged from Task 11's count.
+#
+# CodeInterpreter (src/workflow-sequential.json's SecurityExpertAgent) has no V2 equivalent; that
+# agent stays without it (see task-11b-report.md).
 agents:
   - name: DataCollectorAgent
     description: Collects information from sources
     instructions: |
       Gather information about quantum computing and cryptography. Include recent papers, developments, and industry news. Stamp the report with the current UTC time.
+    plugins: [GetCurrentTime]
   - name: ResearchAnalystAgent
     description: Analyzes data and identifies insights
     instructions: |

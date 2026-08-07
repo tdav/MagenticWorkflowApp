@@ -1,3 +1,4 @@
+using AiAgetnsWorkflowV2.Declarative;
 using AiAgetnsWorkflowV2.Exceptions;
 using AiAgetnsWorkflowV2.Mcp;
 using Microsoft.Agents.AI;
@@ -22,12 +23,18 @@ public sealed class AgentCatalog
     private readonly IOllamaChatClientFactory clientFactory;
     private readonly ILoggerFactory loggerFactory;
     private readonly IMcpClientPool mcpClientPool;
+    private readonly IHostFunctionRegistry hostFunctionRegistry;
 
-    public AgentCatalog(IOllamaChatClientFactory clientFactory, ILoggerFactory loggerFactory, IMcpClientPool mcpClientPool)
+    public AgentCatalog(
+        IOllamaChatClientFactory clientFactory,
+        ILoggerFactory loggerFactory,
+        IMcpClientPool mcpClientPool,
+        IHostFunctionRegistry hostFunctionRegistry)
     {
         this.clientFactory = clientFactory;
         this.loggerFactory = loggerFactory;
         this.mcpClientPool = mcpClientPool;
+        this.hostFunctionRegistry = hostFunctionRegistry;
     }
 
     public async Task<AgentCatalogResult> LoadAsync(string sidecarPath, CancellationToken cancellationToken)
@@ -110,7 +117,7 @@ public sealed class AgentCatalog
                     definition.Name, definition.Model, globalModel ?? "(default)");
             }
 
-            List<AITool>? tools = null;
+            var combinedTools = new List<AITool>();
             if (definition.McpServers is { Count: > 0 })
             {
                 var undeclared = definition.McpServers.FirstOrDefault(name => !declaredServerNames.Contains(name));
@@ -124,8 +131,31 @@ public sealed class AgentCatalog
                 var resolved = await this.mcpClientPool
                     .GetToolsAsync(definition.McpServers, cancellationToken)
                     .ConfigureAwait(false);
-                tools = resolved.Count > 0 ? resolved.ToList() : null;
+                combinedTools.AddRange(resolved);
             }
+
+            // The "plugins" section binds host functions (IHostFunctionRegistry, e.g. GetCurrentTime,
+            // GetWeather) straight into this agent's ChatOptions.Tools, so the model decides itself
+            // whether/how many times/with what arguments to call them — as opposed to InvokeFunctionTool,
+            // which hardcodes a single call with literal arguments at the graph level. A name that
+            // isn't registered fails loudly here rather than leaving the agent silently toolless.
+            if (definition.Plugins is { Count: > 0 })
+            {
+                foreach (var pluginName in definition.Plugins)
+                {
+                    if (!this.hostFunctionRegistry.TryGet(pluginName, out var fn))
+                    {
+                        var available = string.Join(", ", this.hostFunctionRegistry.Functions.Select(f => f.Name));
+                        throw new WorkflowValidationException(
+                            $"Agent '{definition.Name}' references plugin '{pluginName}', which is not " +
+                            $"registered in IHostFunctionRegistry: {sidecarPath}. Available functions: {available}.");
+                    }
+
+                    combinedTools.Add(fn);
+                }
+            }
+
+            List<AITool>? tools = combinedTools.Count > 0 ? combinedTools : null;
 
             // ChatOptions live per ChatClientAgent, so temperature, output limits and MCP tools are
             // honoured per agent even though every agent shares one IChatClient.
