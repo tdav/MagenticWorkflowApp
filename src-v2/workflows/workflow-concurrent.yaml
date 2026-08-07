@@ -6,7 +6,7 @@ beginDialog:
     - kind: SetTextVariable
       id: init_task
       variable: Local.Task
-      value: Analyze the impact of artificial intelligence across different industries: healthcare, finance, education, and transportation. Each analysis should cover current adoption, benefits, challenges, and future outlook.
+      value: "Analyze the impact of artificial intelligence across different industries: healthcare, finance, education, and transportation. Each analysis should cover current adoption, benefits, challenges, and future outlook."
 
     - kind: InvokeFunctionTool
       id: run_industry_panel

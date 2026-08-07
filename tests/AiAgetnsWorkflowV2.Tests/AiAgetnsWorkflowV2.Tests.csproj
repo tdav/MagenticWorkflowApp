@@ -18,4 +18,14 @@
   <ItemGroup>
     <None Update="TestData\*.yaml"><CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory></None>
   </ItemGroup>
+  <ItemGroup>
+    <!-- Task 18 (AllWorkflowsBuildTests): the eleven shipped workflow files + their .agents.yaml
+         sidecars, linked into a "workflows" output folder distinct from TestData so the test can
+         reuse the same yamlPath -> ".agents.yaml" sidecar convention WorkflowRunner uses in
+         production. -->
+    <None Include="..\..\src-v2\workflows\*.yaml">
+      <Link>workflows\%(Filename)%(Extension)</Link>
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+    </None>
+  </ItemGroup>
 </Project>

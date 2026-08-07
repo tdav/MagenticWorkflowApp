@@ -6,7 +6,7 @@ beginDialog:
     - kind: SetTextVariable
       id: init_task
       variable: Local.Task
-      value: Build a daily ops digest: stamp UTC time, list the latest files in the data directory via filesystem MCP, run light analysis on them, and write a short summary.
+      value: "Build a daily ops digest: stamp UTC time, list the latest files in the data directory via filesystem MCP, run light analysis on them, and write a short summary."
 
     - kind: InvokeAzureAgent
       id: invoke_timestamper_agent
